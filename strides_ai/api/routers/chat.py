@@ -3,7 +3,6 @@
 import asyncio
 import base64
 import queue
-from pathlib import Path
 from typing import AsyncIterator
 from uuid import uuid4
 
@@ -13,7 +12,7 @@ from sqlmodel import Session
 
 from ...activity_context import build_activity_card
 from ...coach import build_system
-from ...config import MAX_FILE_BYTES, SUPPORTED_IMAGE_TYPES, UPLOADS_DIR
+from ...config import IMAGE_EXTENSIONS, MAX_FILE_BYTES, SUPPORTED_IMAGE_TYPES, UPLOADS_DIR
 from ...db import activities as act_crud
 from ...db import chat_turns
 from ...db import memories as mem_crud
@@ -37,8 +36,7 @@ async def _process_attachment(file: UploadFile) -> tuple[dict, str]:
 
     content_type = (file.content_type or "").split(";")[0].strip()
     if content_type in SUPPORTED_IMAGE_TYPES:
-        suffix = Path(file.filename or "upload").suffix or ".jpg"
-        filename = f"{uuid4()}{suffix}"
+        filename = f"{uuid4()}{IMAGE_EXTENSIONS[content_type]}"
         llm_block = {
             "type": "image",
             "source": {

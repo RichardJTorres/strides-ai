@@ -14,6 +14,7 @@ from ..modes import MODES
 from .conversations import recover_interrupted_turns
 from .deps import init_backend
 from .login import LoginMiddleware, router as login_router
+from .security import CrossSiteGuard
 from .routers import (
     activities,
     analysis,
@@ -42,7 +43,15 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Strides AI", lifespan=lifespan)
+# The interactive API docs list every endpoint; off unless API_DOCS=true (handy in development).
+_docs = get_settings().api_docs
+app = FastAPI(
+    title="Strides AI",
+    lifespan=lifespan,
+    docs_url="/docs" if _docs else None,
+    redoc_url="/redoc" if _docs else None,
+    openapi_url="/openapi.json" if _docs else None,
+)
 
 # Only for a frontend on another origin (the Vite dev server by default). The built frontend is
 # served below from this same origin, so production sets CORS_ORIGINS="" and adds no middleware.
@@ -54,8 +63,11 @@ if _cors_origins:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-# Added last, so it runs first: nothing under /api or /uploads is reached without a session.
+# Nothing under /api or /uploads is reached without a session.
 app.add_middleware(LoginMiddleware)
+# Added last, so it runs first: refuses state-changing requests started by another site, and
+# marks every response nosniff (the login's 401 too).
+app.add_middleware(CrossSiteGuard)
 
 app.mount("/uploads", StaticFiles(directory=str(UPLOADS_DIR), check_dir=False), name="uploads")
 

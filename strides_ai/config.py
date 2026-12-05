@@ -51,6 +51,9 @@ class Settings(BaseSettings):
 
     # Server
     port: int = 8000
+    # Serve the interactive API docs at /docs, /redoc and /openapi.json. Off by default, since
+    # they list every endpoint to anyone who can reach the server.
+    api_docs: bool = False
     # Comma-separated origins allowed to call the API from another origin. The default is the Vite
     # dev server; the built frontend is served by the API itself (same origin), so production needs
     # none: set CORS_ORIGINS to an empty string there.
@@ -94,5 +97,13 @@ UPLOADS_DIR = DATA_DIR / "uploads"
 WEB_DIST_DIR = Path(
     os.environ.get("STRIDES_WEB_DIST", Path(__file__).resolve().parent.parent / "web" / "dist")
 ).expanduser()
-SUPPORTED_IMAGE_TYPES = frozenset({"image/jpeg", "image/png", "image/gif", "image/webp"})
+# Accepted image types and the extension each is saved under. The extension comes from the type,
+# never from the uploaded file's name, so a file can't be served back as HTML or SVG.
+IMAGE_EXTENSIONS = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/gif": ".gif",
+    "image/webp": ".webp",
+}
+SUPPORTED_IMAGE_TYPES = frozenset(IMAGE_EXTENSIONS)
 MAX_FILE_BYTES = 20 * 1024 * 1024  # 20 MB

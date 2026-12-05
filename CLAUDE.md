@@ -128,6 +128,8 @@ The Vite dev server proxies `/api` and `/uploads` → `localhost:8000` (`web/vit
 
 Multi-stage: Node 20 builds `web/dist`, then `python:3.11-slim` installs the dependencies (read from `pyproject.toml`, own layer) and the source tree as an editable install in `/app`, because `db/engine.py` finds migrations at `<repo>/alembic` relative to the package. Runs as uid 1000 with `STRIDES_DATA_DIR=/data` (a volume), `CORS_ORIGINS=""`, `HEALTHCHECK` on `/api/health`. Startup still exits unless the Strava and provider keys are set. `docker-compose.yml` runs the GHCR image with data bind-mounted from `STRIDES_DATA_PATH`, published on loopback only (behind a tunnel or proxy, with `APP_PASSWORD` or an access layer as the login).
 
+`api/security.py`'s `CrossSiteGuard` (pure ASGI) refuses a POST/PUT/PATCH/DELETE that a browser marks as started by another site (`Sec-Fetch-Site`, else `Origin` vs `Host`) with 403, since several endpoints take form or query input that needs no CORS preflight; requests without those headers (scripts, tests) pass. It adds `X-Content-Type-Options: nosniff` to every response. Chat images are saved under the extension of their content type (`config.IMAGE_EXTENSIONS`), never the uploaded name's.
+
 ### Units (`strides_ai/units.py`, `web/src/units.ts`)
 
 Every stored measurement is SI-based: meters, s/km, m/km, kg, ml (`distance_km` on `WorkoutDetail` and `RaceDetail` is the one km column). Nothing is ever stored in the athlete's display units. The `unit_system` setting (`metric` default | `imperial`, `settings` table, `GET/PUT /api/settings`) only controls display and what the coach is told.
@@ -212,6 +214,7 @@ Off unless `APP_PASSWORD` is set. Then a pure ASGI middleware returns 401 for ev
 | `PORT` | Optional; defaults to `8000` |
 | `PUBLIC_URL` | Optional; the browser-facing address. Sets the Strava callback and Secure cookies |
 | `APP_PASSWORD` | Optional; turns on the login screen. Set it whenever the app is reachable by others |
+| `API_DOCS` | Optional; `true` serves `/docs`, `/redoc` and `/openapi.json` (off by default) |
 
 Copy `.env.example` to `.env` to get started.
 
