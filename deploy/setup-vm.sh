@@ -45,7 +45,8 @@ echo "==> Preparing $APP_DIR"
 sudo mkdir -p "$APP_DIR/data"
 # The container runs as uid 1000 and must own its data folder.
 sudo chown 1000:1000 "$APP_DIR/data"
-sudo curl -fsSL "$RAW/docker-compose.yml" -o "$APP_DIR/docker-compose.yml"
+# Fetched once, so a rollback pin (image: ...:sha-<commit>) survives re-running this script.
+[ -f "$APP_DIR/docker-compose.yml" ] || sudo curl -fsSL "$RAW/docker-compose.yml" -o "$APP_DIR/docker-compose.yml"
 sudo curl -fsSL "$RAW/deploy/strides-update.service" -o /etc/systemd/system/strides-update.service
 sudo curl -fsSL "$RAW/deploy/strides-update.timer" -o /etc/systemd/system/strides-update.timer
 
@@ -72,12 +73,25 @@ ENV
   exit 0
 fi
 
-for key in STRAVA_CLIENT_ID STRAVA_CLIENT_SECRET PUBLIC_URL; do
+provider=$(sudo sed -n 's/^PROVIDER=//p' "$APP_DIR/.env")
+case "${provider:-claude}" in
+  gemini) llm_key=GEMINI_API_KEY ;;
+  openai) llm_key=OPENAI_API_KEY ;;
+  ollama) llm_key=OLLAMA_MODEL ;;
+  *) llm_key=ANTHROPIC_API_KEY ;;
+esac
+for key in STRAVA_CLIENT_ID STRAVA_CLIENT_SECRET PUBLIC_URL "$llm_key"; do
   if ! sudo grep -Eq "^$key=.+" "$APP_DIR/.env"; then
     echo "$key is empty in $APP_DIR/.env. Fill it in (sudo nano $APP_DIR/.env) and run this again."
     exit 1
   fi
 done
+
+echo "==> Pulling the image"
+if ! (cd "$APP_DIR" && sudo docker compose pull --quiet); then
+  echo "Could not pull the image. Is the strides-ai package public on GitHub (guide step 1)?"
+  exit 1
+fi
 
 echo "==> Starting Strides and the update timer"
 sudo systemctl daemon-reload

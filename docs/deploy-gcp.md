@@ -55,7 +55,7 @@ Then it stops so you can fill in the rest:
 sudo nano /opt/strides/.env
 ```
 
-Fill in `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `ANTHROPIC_API_KEY` and
+Fill in `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `ANTHROPIC_API_KEY` (or another provider's key) and
 `PUBLIC_URL=https://strides.<your-domain>`. Then run the same `curl ... | bash` line again. It
 starts the app and the timer, and it waits for the health check.
 
@@ -64,7 +64,7 @@ starts the app and the timer, and it waits for the health check.
 1. Cloudflare dashboard → **Zero Trust** → **Networks** → **Tunnels** → **Create a tunnel** →
    *Cloudflared*. Name it `strides`.
 2. Copy the `sudo cloudflared service install <token>` command it shows and run it on the VM.
-3. Add a **public hostname**: `strides.<your-domain>`, service `HTTP`, URL `localhost:8000`.
+3. Add a **public hostname**: `strides.<your-domain>`, service `HTTP`, URL `127.0.0.1:8000`.
 
 `https://strides.<your-domain>` now reaches the app.
 
@@ -72,8 +72,9 @@ starts the app and the timer, and it waits for the health check.
 
 **Zero Trust** → **Access** → **Applications** → **Add** → *Self-hosted*. Use the domain
 `strides.<your-domain>` and a policy that allows only your email (one-time PIN). This adds a
-second login in front of `APP_PASSWORD`. If you set it up, add a bypass policy for
-`/api/strava/callback` so Strava's redirect gets through.
+second login in front of `APP_PASSWORD`. Strava's redirect comes back through your own signed-in
+browser, so the callback needs no exception. If your Access session expires midway, sign in
+again and reconnect.
 
 ## 6. Strava callback domain
 
@@ -88,4 +89,6 @@ connect Strava from Settings.
 - **Update now:** `sudo systemctl start strides-update.service`
 - **Roll back:** in `/opt/strides/docker-compose.yml`, set `image:` to `...:sha-<commit>`, then
   run `sudo docker compose up -d`. While the tag is pinned, the timer only re-pulls that tag.
+  Re-running the setup script keeps your compose file. To get a newer one from the repo, delete
+  it first.
 - **Back up:** copy `/opt/strides/data`, or take a disk snapshot in the console.
