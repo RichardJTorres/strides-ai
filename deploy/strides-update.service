@@ -1,0 +1,16 @@
+# Pulls the newest image from GHCR and restarts the app if it changed.
+# Install on the VM (assumes docker-compose.yml and .env live in /opt/strides):
+#   sudo cp deploy/strides-update.* /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now strides-update.timer
+[Unit]
+Description=Update Strides AI to the latest image
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/strides
+ExecStart=/usr/bin/docker compose pull --quiet
+ExecStart=/usr/bin/docker compose up -d
+# Drop superseded images so the small VM disk doesn't fill up.
+ExecStartPost=/usr/bin/docker image prune -f
