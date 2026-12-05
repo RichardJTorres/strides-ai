@@ -1,11 +1,11 @@
 # Deploying to a free Google Cloud VM
 
 This runs Strides on Google Cloud's Always Free `e2-micro`. CI publishes a new image on every
-merge to `main`, and the VM pulls it within about 5 minutes. Cloudflare Tunnel exposes the app
-over HTTPS without opening any web port on the VM, and Cloudflare Access adds a login in front.
+merge to `main`, and the VM pulls it within about 5 minutes. [Tailscale](https://tailscale.com)
+(free for personal use) gives the app an HTTPS address that only your own devices can reach, so
+no web port is opened and no domain is needed.
 
-You need a Google Cloud account, a Cloudflare account with a domain on it, your Strava API app,
-and an LLM key.
+You need a Google Cloud account, a free Tailscale account, your Strava API app and an LLM key.
 
 ## 1. Make the image public (once)
 
@@ -33,7 +33,7 @@ Stay inside the free tier:
 - **External IP:** keep the default ephemeral IPv4. The VM needs outbound internet to pull images
   and to reach Strava and the LLM. Without a public IP that would take Cloud NAT, which also costs
   money. The IPv4 costs about $3.65 a month.
-- **Firewall:** leave *Allow HTTP/HTTPS traffic* unticked. The tunnel makes only outbound
+- **Firewall:** leave *Allow HTTP/HTTPS traffic* unticked. Tailscale makes only outbound
   connections.
 
 The app's data (SQLite database, Strava token, uploads) lives on the boot disk in
@@ -47,40 +47,45 @@ SSH in (**SSH** button in the console, or `gcloud compute ssh strides --zone=us-
 curl -fsSL https://raw.githubusercontent.com/RichardJTorres/strides-ai/main/deploy/setup-vm.sh | bash
 ```
 
-It adds 1 GB of swap and installs Docker and `cloudflared`. It also puts `docker-compose.yml`
+It adds 1 GB of swap and installs Docker and Tailscale. It also puts `docker-compose.yml`
 and the update timer in place, and writes `/opt/strides/.env` with a generated `APP_PASSWORD`.
-Then it stops so you can fill in the rest:
+Then it stops. Do step 4 next, because `.env` needs the address that Tailscale gives you.
+
+## 4. Tailscale
+
+On the VM:
+
+```bash
+sudo tailscale up
+```
+
+Open the link it prints and sign in. In the [admin console](https://login.tailscale.com/admin/dns),
+turn on **MagicDNS** and **HTTPS Certificates**. Then:
+
+```bash
+sudo tailscale serve --bg 8000
+```
+
+It prints the app's address, for example `https://strides.tail1234.ts.net`. The app isn't
+running yet, so the address won't load. Now fill in the settings:
 
 ```bash
 sudo nano /opt/strides/.env
 ```
 
-Fill in `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `ANTHROPIC_API_KEY` (or another provider's key) and
-`PUBLIC_URL=https://strides.<your-domain>`. Then run the same `curl ... | bash` line again. It
-starts the app and the timer, and it waits for the health check.
+Set `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `ANTHROPIC_API_KEY` (or another provider's key)
+and `PUBLIC_URL` (the address above). Then run the same `curl ... | bash` line from step 3
+again. It starts the app and the update timer, and it waits for the health check.
 
-## 4. Cloudflare Tunnel
+Install the Tailscale app on your phone and laptop and sign in with the same account. The address
+works only on devices signed in to your tailnet. Everywhere else it doesn't resolve.
 
-1. Cloudflare dashboard → **Zero Trust** → **Networks** → **Tunnels** → **Create a tunnel** →
-   *Cloudflared*. Name it `strides`.
-2. Copy the `sudo cloudflared service install <token>` command it shows and run it on the VM.
-3. Add a **public hostname**: `strides.<your-domain>`, service `HTTP`, URL `127.0.0.1:8000`.
+## 5. Strava callback domain
 
-`https://strides.<your-domain>` now reaches the app.
-
-## 5. Cloudflare Access (optional second login)
-
-**Zero Trust** → **Access** → **Applications** → **Add** → *Self-hosted*. Use the domain
-`strides.<your-domain>` and a policy that allows only your email (one-time PIN). This adds a
-second login in front of `APP_PASSWORD`. Strava's redirect comes back through your own signed-in
-browser, so the callback needs no exception. If your Access session expires midway, sign in
-again and reconnect.
-
-## 6. Strava callback domain
-
-At <https://www.strava.com/settings/api>, set **Authorization Callback Domain** to
-`strides.<your-domain>`, with no `https://`. Then open the app, sign in with `APP_PASSWORD`, and
-connect Strava from Settings.
+At <https://www.strava.com/settings/api>, set **Authorization Callback Domain** to the host from
+step 4 (for example `strides.tail1234.ts.net`, with no `https://`). Strava only redirects your own
+browser there, so the address doesn't need to be public. Then open the app, sign in with
+`APP_PASSWORD` (it's in `/opt/strides/.env`), and connect Strava from Settings.
 
 ## Day to day
 
