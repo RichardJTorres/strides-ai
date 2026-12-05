@@ -1,0 +1,18 @@
+# Keep secrets, local state and build output out of the build context.
+.env
+.env.*
+!.env.example
+*.db
+.git
+.github
+.venv
+.claude
+**/__pycache__
+**/*.pyc
+*.egg-info
+dist
+web/node_modules
+web/dist
+tests
+docs
+scripts
