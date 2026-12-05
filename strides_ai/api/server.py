@@ -33,6 +33,13 @@ def main() -> None:
         print("Missing STRAVA_CLIENT_ID or STRAVA_CLIENT_SECRET.")
         sys.exit(1)
 
+    if not settings.app_password:
+        print(
+            "WARNING: APP_PASSWORD is not set, so anyone who can reach this server can use it. "
+            "Set it before exposing the app beyond this machine (or put it behind an access "
+            "layer such as Cloudflare Access)."
+        )
+
     import logging
 
     # The app's own diagnostics (chat_budget, chat_admission_rejected) are INFO; uvicorn only

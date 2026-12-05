@@ -1,12 +1,16 @@
-"""Strava OAuth2 flow with local token storage and auto-refresh."""
+"""Strava OAuth2: authorization URL, code exchange, token storage and auto-refresh.
+
+The browser leg runs through the web app (`api/routers/strava_auth.py`): the athlete opens
+``/api/strava/connect``, Strava redirects back to ``/api/strava/callback`` and the code is
+exchanged here. Nothing in this module opens a browser or listens on a port, so the server can
+run anywhere.
+"""
 
 import json
-import subprocess
-import sys
+import os
 import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from urllib.parse import urlparse, parse_qs, urlencode
+from urllib.parse import urlencode
 
 import httpx
 
@@ -15,9 +19,24 @@ from strides_ai.config import DATA_DIR
 TOKEN_FILE = DATA_DIR / "token.json"
 AUTH_URL = "https://www.strava.com/oauth/authorize"
 TOKEN_URL = "https://www.strava.com/oauth/token"
-REDIRECT_PORT = 8282
-REDIRECT_URI = f"http://localhost:{REDIRECT_PORT}/callback"
 SCOPES = "read,activity:read_all"
+CALLBACK_PATH = "/api/strava/callback"
+
+
+class StravaNotConnected(RuntimeError):
+    """No Strava token is stored yet: the athlete has to connect Strava in Settings."""
+
+    def __init__(self):
+        super().__init__("Strava is not connected. Connect it in Settings.")
+
+
+def write_private(path: Path, text: str) -> None:
+    """Write a file only its owner can read, with no moment where it is world-readable."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    path.chmod(0o600)  # an existing file keeps its old mode through os.open
 
 
 def _load_token() -> dict | None:
@@ -27,8 +46,7 @@ def _load_token() -> dict | None:
 
 
 def _save_token(token: dict) -> None:
-    TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
-    TOKEN_FILE.write_text(json.dumps(token, indent=2))
+    write_private(TOKEN_FILE, json.dumps(token, indent=2))
 
 
 def _is_expired(token: dict) -> bool:
@@ -47,92 +65,27 @@ def _refresh_token(client_id: str, client_secret: str, token: dict) -> dict:
         },
     )
     resp.raise_for_status()
-    new_token = resp.json()
+    # A refresh response has no athlete; keep the one the authorization stored.
+    new_token = {**token, **resp.json()}
     _save_token(new_token)
     return new_token
 
 
-class _CallbackHandler(BaseHTTPRequestHandler):
-    code: str | None = None
-    error: str | None = None
-
-    def do_GET(self):
-        parsed = urlparse(self.path)
-        if parsed.path != "/callback":
-            self.send_response(404)
-            self.end_headers()
-            return
-
-        params = parse_qs(parsed.query)
-        if "error" in params:
-            _CallbackHandler.error = params["error"][0]
-            body = b"<h2>Authorization denied. You can close this tab.</h2>"
-        elif "code" in params:
-            _CallbackHandler.code = params["code"][0]
-            body = b"<h2>Authorization successful! You can close this tab.</h2>"
-        else:
-            body = b"<h2>Unexpected response. You can close this tab.</h2>"
-
-        self.send_response(200)
-        self.send_header("Content-Type", "text/html")
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, format, *args):  # suppress request logs
-        pass
+def authorization_url(client_id: str, redirect_uri: str, state: str) -> str:
+    """Strava's consent page; it sends the athlete back to ``redirect_uri`` with a code."""
+    params = {
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "approval_prompt": "auto",
+        "scope": SCOPES,
+        "state": state,
+    }
+    return f"{AUTH_URL}?{urlencode(params)}"
 
 
-def _run_callback_server() -> str:
-    """Start a local HTTP server and block until the OAuth callback arrives."""
-    _CallbackHandler.code = None
-    _CallbackHandler.error = None
-    server = HTTPServer(("localhost", REDIRECT_PORT), _CallbackHandler)
-    # Keep handling requests until we get the code (browsers often fire
-    # extra requests like favicon that we need to skip past).
-    while _CallbackHandler.code is None and _CallbackHandler.error is None:
-        server.handle_request()
-    server.server_close()
-    if _CallbackHandler.error:
-        raise RuntimeError(f"Strava authorization denied: {_CallbackHandler.error}")
-    return _CallbackHandler.code
-
-
-def _open_browser(url: str) -> None:
-    """Try to open a URL in the system browser; silently ignore failures."""
-    try:
-        version_info = Path("/proc/version").read_text().lower()
-        is_wsl = "microsoft" in version_info or "wsl" in version_info
-    except OSError:
-        is_wsl = False
-
-    if is_wsl:
-        # Try wslview (wslu), then cmd.exe by full path, then powershell
-        candidates = [
-            ["wslview", url],
-            ["/mnt/c/Windows/System32/cmd.exe", "/c", "start", "", url],
-            [
-                "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe",
-                "-NoProfile",
-                "-Command",
-                f"Start-Process '{url}'",
-            ],
-        ]
-        for cmd in candidates:
-            try:
-                subprocess.run(cmd, check=False, capture_output=True)
-                return
-            except OSError:
-                continue
-    elif sys.platform == "darwin":
-        subprocess.run(["open", url], check=False)
-    else:
-        try:
-            subprocess.run(["xdg-open", url], check=False)
-        except OSError:
-            pass  # URL is already printed; user can paste it manually
-
-
-def _exchange_code(client_id: str, client_secret: str, code: str) -> dict:
+def exchange_code(client_id: str, client_secret: str, code: str) -> dict:
+    """Trade the callback's code for a token and store it."""
     resp = httpx.post(
         TOKEN_URL,
         data={
@@ -148,37 +101,28 @@ def _exchange_code(client_id: str, client_secret: str, code: str) -> dict:
     return token
 
 
+def connection_status() -> dict:
+    """Whether a token is stored, and the athlete it belongs to when Strava sent one."""
+    token = _load_token()
+    if not token:
+        return {"connected": False, "athlete": None}
+    athlete = token.get("athlete") or {}
+    name = " ".join(p for p in (athlete.get("firstname"), athlete.get("lastname")) if p)
+    return {"connected": True, "athlete": name or None}
+
+
 def get_access_token(client_id: str, client_secret: str) -> str:
     """
-    Return a valid Strava access token, running the OAuth flow if needed.
+    Return a valid Strava access token.
 
     - If a stored token exists and is still valid, return it immediately.
     - If stored but expired, auto-refresh and return the new token.
-    - If no stored token, open a browser to Strava's auth page, wait for the
-      local redirect, exchange the code, persist, and return the token.
+    - If no token is stored, raise ``StravaNotConnected``: connecting is a browser flow that
+      starts from Settings, never from a sync.
     """
     token = _load_token()
-
-    if token:
-        if _is_expired(token):
-            token = _refresh_token(client_id, client_secret, token)
-        return token["access_token"]
-
-    # First-time auth: build the authorization URL and open the browser
-    params = {
-        "client_id": client_id,
-        "redirect_uri": REDIRECT_URI,
-        "response_type": "code",
-        "approval_prompt": "auto",
-        "scope": SCOPES,
-    }
-    auth_url = f"{AUTH_URL}?{urlencode(params)}"
-
-    print(f"\nOpening Strava authorization page in your browser…")
-    print(f"If it doesn't open automatically, paste this URL in your browser:\n\n  {auth_url}\n")
-    _open_browser(auth_url)
-
-    code = _run_callback_server()
-    token = _exchange_code(client_id, client_secret, code)
-    print("Strava authorization successful. Token saved.\n")
+    if not token:
+        raise StravaNotConnected()
+    if _is_expired(token):
+        token = _refresh_token(client_id, client_secret, token)
     return token["access_token"]

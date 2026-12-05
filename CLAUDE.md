@@ -126,7 +126,7 @@ The Vite dev server proxies `/api` and `/uploads` → `localhost:8000` (`web/vit
 
 ### Docker (`Dockerfile`, `docker-compose.yml`)
 
-Multi-stage: Node 20 builds `web/dist`, then `python:3.11-slim` installs the dependencies (read from `pyproject.toml`, own layer) and the source tree as an editable install in `/app`, because `db/engine.py` finds migrations at `<repo>/alembic` relative to the package. Runs as uid 1000 with `STRIDES_DATA_DIR=/data` (a volume), `CORS_ORIGINS=""`, `HEALTHCHECK` on `/api/health`. Startup still exits unless the Strava and provider keys are set. `docker-compose.yml` runs the GHCR image with data bind-mounted from `STRIDES_DATA_PATH`, published on loopback only (the app has no login).
+Multi-stage: Node 20 builds `web/dist`, then `python:3.11-slim` installs the dependencies (read from `pyproject.toml`, own layer) and the source tree as an editable install in `/app`, because `db/engine.py` finds migrations at `<repo>/alembic` relative to the package. Runs as uid 1000 with `STRIDES_DATA_DIR=/data` (a volume), `CORS_ORIGINS=""`, `HEALTHCHECK` on `/api/health`. Startup still exits unless the Strava and provider keys are set. `docker-compose.yml` runs the GHCR image with data bind-mounted from `STRIDES_DATA_PATH`, published on loopback only (behind a tunnel or proxy, with `APP_PASSWORD` or an access layer as the login).
 
 `api/security.py`'s `CrossSiteGuard` (pure ASGI) refuses a POST/PUT/PATCH/DELETE that a browser marks as started by another site (`Sec-Fetch-Site`, else `Origin` vs `Host`) with 403, since several endpoints take form or query input that needs no CORS preflight; requests without those headers (scripts, tests) pass. It adds `X-Content-Type-Options: nosniff` to every response. Chat images are saved under the extension of their content type (`config.IMAGE_EXTENSIONS`), never the uploaded name's.
 
@@ -192,7 +192,11 @@ Plan compliance has one entry point, `compliance.compliance_for_range(...)`, and
 
 ### Strava sync (`strides_ai/sync.py`)
 
-Incremental by default — stops at the first activity ID already in the DB. Full sync re-fetches all pages. Cadence is doubled (Strava sends half-cadence). Pace derived: `moving_time_s / (distance_m / 1000)`. OAuth2 in `auth.py` — tokens stored in `~/.strides_ai/token.json`, auto-refreshed.
+Incremental by default — stops at the first activity ID already in the DB. Full sync re-fetches all pages. Cadence is doubled (Strava sends half-cadence). Pace derived: `moving_time_s / (distance_m / 1000)`. OAuth2 in `auth.py` — tokens stored in `~/.strides_ai/token.json`, auto-refreshed. Connecting is a browser flow only (`api/routers/strava_auth.py`): Settings links to `GET /api/strava/connect`, which sets a `state` cookie and redirects to Strava; `GET /api/strava/callback` checks the state, exchanges the code and redirects to `/?strava=<result>#settings`. The redirect URI is `PUBLIC_URL` + `/api/strava/callback` (else the request's own base URL; the Vite proxy keeps the browser's Host). With no token, `get_access_token` raises `StravaNotConnected` (a sync returns 503 "connect it in Settings"); nothing opens a browser or listens on another port.
+
+### Login (`strides_ai/api/login.py`)
+
+Off unless `APP_PASSWORD` is set. Then a pure ASGI middleware returns 401 for every `/api/*` and `/uploads/*` path except `/api/auth/{session,login,logout}` and `/api/health`. The session cookie (`strides_session`, HttpOnly, SameSite=Lax, Secure when `PUBLIC_URL` is https) is `<expiry>.<HMAC>` keyed by the password and a random secret in `DATA_DIR/session_secret`, so changing the password signs everyone out. `web/src/LoginGate.tsx` wraps the app and shows the sign-in form; `fetchJson` reloads on a 401. An access layer in front (Cloudflare Access) is the documented alternative.
 
 ### Required environment variables (`.env`)
 
@@ -208,6 +212,8 @@ Incremental by default — stops at the first activity ID already in the DB. Ful
 | `THINKING_EFFORT` | Optional; `off` / `low` / `medium` (default) / `high` — chat thinking effort for every provider (`CLAUDE_THINKING_EFFORT` is the old name) |
 | `GEMINI_MODEL` | Optional; defaults to `gemini-2.0-flash` |
 | `PORT` | Optional; defaults to `8000` |
+| `PUBLIC_URL` | Optional; the browser-facing address. Sets the Strava callback and Secure cookies |
+| `APP_PASSWORD` | Optional; turns on the login screen. Set it whenever the app is reachable by others |
 | `API_DOCS` | Optional; `true` serves `/docs`, `/redoc` and `/openapi.json` (off by default) |
 
 Copy `.env.example` to `.env` to get started.

@@ -63,6 +63,18 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
+    # Where the app is reached from a browser, e.g. https://strides.example.com. Sets the Strava
+    # OAuth redirect (PUBLIC_URL + /api/strava/callback) and marks the login cookie Secure when it
+    # is https. Empty: both are taken from each request, which suits localhost.
+    public_url: str = ""
+    # Password for the login screen. Empty: no login (only for a machine nobody else can reach).
+    app_password: str = ""
+
+    @field_validator("public_url")
+    @classmethod
+    def _public_url_has_no_trailing_slash(cls, value: str) -> str:
+        return value.strip().rstrip("/")
+
 
 @lru_cache
 def get_settings() -> Settings:

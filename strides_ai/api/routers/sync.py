@@ -20,7 +20,10 @@ def _mark_synced() -> None:
 def sync_all(request: Request, full: bool = False):
     """Sync all configured data sources and return aggregated counts."""
     sources = configured_sources()
-    results = {s.source_name: s.sync(full=full) for s in sources}
+    try:
+        results = {s.source_name: s.sync(full=full) for s in sources}
+    except AuthError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
     total = sum(results.values())
     if total > 0:
         init_backend(request.app)
@@ -32,7 +35,10 @@ def sync_all(request: Request, full: bool = False):
 def strava_sync(request: Request, full: bool = False):
     if not strava_source.is_configured():
         raise HTTPException(status_code=503, detail="Strava is not configured")
-    new_count = strava_source.sync(full=full)
+    try:
+        new_count = strava_source.sync(full=full)
+    except AuthError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
     if new_count > 0:
         init_backend(request.app)
     _mark_synced()
