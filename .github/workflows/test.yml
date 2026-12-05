@@ -6,24 +6,37 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
+# On main, a newer push cancels an older run so :latest can't end on an older commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
 
       - name: Install dependencies
         run: pip install -e ".[dev]"
 
+      # Runs the Black version pinned in .pre-commit-config.yaml, so CI and the commit hook
+      # can't disagree about formatting.
+      - name: Check formatting (Black)
+        run: pre-commit run black --all-files --show-diff-on-failure
+
       - name: Run tests
         run: pytest tests/ -v
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "20"
           cache: npm
@@ -37,6 +50,83 @@ jobs:
         run: npm test
         working-directory: web
 
-      - name: Typecheck frontend
-        run: npm run typecheck
+      # `npm run build` is `tsc && vite build`, so it also typechecks.
+      - name: Typecheck and build frontend
+        run: npm run build
         working-directory: web
+
+  # Builds and smoke-tests the image on every PR and push, with read-only permissions.
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          load: true
+          tags: strides-ai:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Startup exits unless the Strava and LLM keys are set; placeholder values are enough to
+      # boot, run migrations and answer the health check.
+      - name: Smoke test
+        run: |
+          docker run -d --name strides -p 8000:8000 \
+            -e STRAVA_CLIENT_ID=ci -e STRAVA_CLIENT_SECRET=ci -e ANTHROPIC_API_KEY=ci \
+            strides-ai:ci
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 5 http://localhost:8000/api/health; then exit 0; fi
+            [ "$(docker inspect -f '{{.State.Running}}' strides)" = true ] || break
+            sleep 2
+          done
+          docker logs strides
+          exit 1
+
+      - name: Save image for publishing
+        if: github.event_name == 'push'
+        run: docker save strides-ai:ci | gzip > image.tar.gz
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event_name == 'push'
+        with:
+          name: image
+          path: image.tar.gz
+          retention-days: 1
+
+  # The VM pulls :latest, so this job is the deploy. It is the only one that can write packages,
+  # runs only on pushes to main, and pushes exactly the image that was smoke-tested.
+  publish:
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: image
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push to GHCR
+        run: |
+          # GHCR names must be lowercase; the repository is RichardJTorres/strides-ai.
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          gunzip -c image.tar.gz | docker load
+          for tag in "sha-$GITHUB_SHA" latest; do
+            docker tag strides-ai:ci "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
+          done
