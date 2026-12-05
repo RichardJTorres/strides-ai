@@ -26,9 +26,9 @@ minutes, plus however long the first Strava sync takes for your history.
 - A **Strava account** with some activities in it
 - An API key for **one** LLM provider, or [Ollama](https://ollama.com) running locally
 
-Strides AI runs on one computer. The server, the database and the Strava login all live on
-the machine where you run `make dev`. Open the UI in a browser on that same machine for the
-first-time setup (the Strava login opens a browser there, see step 7).
+Strides AI runs on one computer: the server and the database live on the machine where you run
+`make dev`. To run it on a server you reach over the internet, also read
+[Running it on a server](#running-it-on-a-server).
 
 ## 2. Create a Strava API application
 
@@ -41,7 +41,8 @@ two minutes.
    - **Category:** any, for example *Training*
    - **Website:** anything, for example `http://localhost`
    - **Authorization Callback Domain:** `localhost`. This one matters: the login sends you back
-     to `http://localhost:8282/callback`.
+     to `http://localhost:5173/api/strava/callback`. On a server, use the host name you reach
+     the app at instead (for example `strides.example.com`, no `https://`).
 3. Save. Strava now shows a **Client ID** and a **Client Secret**. Keep the page open for step 5.
 
 The app asks Strava for `read,activity:read_all` access, which includes private activities. It
@@ -109,8 +110,7 @@ the database and wins from then on, so later edits to `PROVIDER` have no effect.
 make dev
 ```
 
-This starts the API on port 8000 and the web UI on port 5173. Leave this terminal open: the
-Strava login in the next step prints messages here. Press `Ctrl+C` to stop both.
+This starts the API on port 8000 and the web UI on port 5173. Press `Ctrl+C` to stop both.
 
 Open **<http://localhost:5173>**. The app opens on the **Coach** tab in **Running** mode. Don't
 chat yet: the coach knows nothing about you until you sync.
@@ -123,14 +123,11 @@ chat yet: the coach knows nothing about you until you sync.
 
 ## 7. Connect Strava and run the first sync
 
-There is no separate connect button: the first sync starts the Strava login.
-
-1. Go to **Activities** and click **Sync Activities**.
-2. A new browser tab opens on Strava's authorization page. If it doesn't open, look in the
-   `make dev` terminal for a line starting with *"If it doesn't open automatically, paste this
-   URL"* and open that URL yourself.
-3. Click **Authorize**. You'll see *"Authorization successful! You can close this tab."*
-4. Return to the Strides AI tab. The **Sync Activities** button keeps spinning while the
+1. Go to **Settings → Strava Sync** and click **Connect Strava**.
+2. Strava's authorization page opens in the same tab. Leave **View data about your private
+   activities** ticked, or private activities won't sync, and click **Authorize**.
+3. Strava sends you back to Settings, which now says *"Strava connected."*
+4. Go to **Activities** and click **Sync Activities**. The button keeps spinning while the
    sync runs.
 
 Your token is saved in `~/.strides_ai/token.json` and refreshed automatically, so you only log
@@ -249,17 +246,13 @@ default), `GEMINI_API_KEY` for `gemini`, `OPENAI_API_KEY` for `openai`. Add it, 
 ### The server exits with "Missing STRAVA_CLIENT_ID or STRAVA_CLIENT_SECRET"
 Both values are required, even if you only plan to use Lifting mode.
 
-### Clicking Sync does nothing, or keeps spinning
-The first sync waits until you authorize on Strava. Look in the `make dev` terminal for the
-authorization URL and open it. If you're running the app on a remote machine, the login has to
-complete in a browser on **that** machine, because Strava redirects to `localhost:8282`.
+### Sync says "Strava is not connected"
+Connect it first: **Settings → Strava Sync → Connect Strava**.
 
 ### Strava says "redirect_uri invalid"
-In your Strava API settings, the **Authorization Callback Domain** must be exactly `localhost`.
-
-### Port 8282 is already in use
-The Strava login listens on port 8282 for a moment during the first sync. Stop whatever is
-using that port and sync again.
+In your Strava API settings, the **Authorization Callback Domain** must be the host the app
+sends you back to: `localhost` locally, or your server's host name. Settings shows the exact
+callback URL under the **Connect Strava** button. On a server, set `PUBLIC_URL` so it is right.
 
 ### Many activities show no metrics
 They are still *pending* analysis because of Strava's rate limit. Each sync analyses up to 10
@@ -283,3 +276,27 @@ a larger context window.
 Stop the server and move `~/.strides_ai/` somewhere else (or delete it). The next start
 creates a fresh database, and the next sync asks you to log in to Strava again. Back the folder
 up first if you want to keep your chat history, profile and calendar.
+
+## Running it on a server
+
+Strides AI has one user and holds your training history, your Strava token and paid LLM keys,
+so never expose it to the internet without a login in front of it. Two ways:
+
+- **App password.** Set `APP_PASSWORD` in `.env` to a long random value (for example the
+  output of `openssl rand -base64 24`). Every `/api` and `/uploads` request then needs a
+  sign-in, which lasts 30 days per browser. Signing out only clears that browser's cookie; changing the password signs every browser out.
+  Serve it over HTTPS (a reverse proxy, or a tunnel as below), or the password and session
+  cookie cross the network in clear text.
+- **An access layer in front**, such as [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/applications/configure-apps/self-hosted-public-app/)
+  on a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/).
+  The tunnel needs no public IP or open port, and Access asks for your email (or Google login)
+  before any request reaches the app. Add an Access application for the tunnel's host name with
+  a policy that allows only your email. `APP_PASSWORD` can then stay empty, or be set as a second
+  layer. Bind the app so it is reachable only through the tunnel (firewall the port), or Access
+  can be bypassed by hitting the server directly.
+
+Either way, set `PUBLIC_URL` to the address you open in the browser, for example
+`https://strides.example.com`. It sets the Strava callback (`PUBLIC_URL/api/strava/callback`) and
+marks the login cookie Secure. In your Strava API application, set the **Authorization Callback
+Domain** to that host name (`strides.example.com`).
+

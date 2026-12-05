@@ -443,7 +443,7 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
     setSyncing(true);
     setSyncMsg("");
     try {
-      const data = await fetch("/api/sync", { method: "POST" }).then((r) => r.json());
+      const data = await fetchJson<{ total?: number }>("/api/sync", { method: "POST" });
       const count = data.total ?? 0;
       setSyncMsg(count > 0 ? `${count} new item${count === 1 ? "" : "s"} synced.` : "Already up to date.");
       setActivities(
@@ -451,8 +451,8 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
       );
       setLoadError(null);
       onSynced();
-    } catch {
-      setSyncMsg("Sync failed.");
+    } catch (e) {
+      setSyncMsg(e instanceof Error ? `Sync failed: ${e.message}` : "Sync failed.");
     } finally {
       setSyncing(false);
     }

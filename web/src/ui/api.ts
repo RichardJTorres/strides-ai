@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState } from "react";
  */
 export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
+  // The login session expired: reloading shows the sign-in screen.
+  if (res.status === 401) window.location.reload();
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     const detail = body && typeof body.detail === "string" ? body.detail : null;

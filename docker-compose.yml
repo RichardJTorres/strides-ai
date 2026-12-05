@@ -19,8 +19,8 @@ services:
       # SQLite database, Strava token and uploads. Point this at the persistent disk.
       - ${STRIDES_DATA_PATH:-./data}:/data
     ports:
-      # Loopback only: the app has no login, so reach it through a tunnel or reverse proxy on the
-      # host rather than exposing it on the VM's public address.
+      # Loopback only: reach it through a tunnel or reverse proxy on the host rather than the VM's
+      # public address, with APP_PASSWORD or an access layer (e.g. Cloudflare Access) as the login.
       - "127.0.0.1:${STRIDES_PORT:-8000}:8000"
     # The e2-micro has 1 GB; the app idles around 165 MB. Leave room for Docker and the OS.
     mem_limit: 512m

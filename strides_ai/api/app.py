@@ -13,6 +13,7 @@ from ..config import UPLOADS_DIR, WEB_DIST_DIR, get_settings
 from ..modes import MODES
 from .conversations import recover_interrupted_turns
 from .deps import init_backend
+from .login import LoginMiddleware, router as login_router
 from .routers import (
     activities,
     analysis,
@@ -25,6 +26,7 @@ from .routers import (
     progress,
     settings,
     status,
+    strava_auth,
     sync,
     usage,
 )
@@ -52,9 +54,13 @@ if _cors_origins:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+# Added last, so it runs first: nothing under /api or /uploads is reached without a session.
+app.add_middleware(LoginMiddleware)
 
 app.mount("/uploads", StaticFiles(directory=str(UPLOADS_DIR), check_dir=False), name="uploads")
 
+app.include_router(login_router, prefix="/api")
+app.include_router(strava_auth.router, prefix="/api")
 app.include_router(settings.router, prefix="/api")
 app.include_router(chat.router, prefix="/api")
 app.include_router(activities.router, prefix="/api")
