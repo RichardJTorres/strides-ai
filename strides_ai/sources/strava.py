@@ -66,7 +66,12 @@ class StravaSource:
         if not settings.strava_client_id or not settings.strava_client_secret:
             raise ConfigurationError("Strava credentials not configured")
 
-        access_token = get_access_token(settings.strava_client_id, settings.strava_client_secret)
+        try:
+            access_token = get_access_token(
+                settings.strava_client_id, settings.strava_client_secret
+            )
+        except Exception as exc:
+            raise AuthError(f"Could not get Strava token: {exc}") from exc
         return sync_activities(access_token, full=full)
 
     def reanalyze(self, restart: bool) -> dict:

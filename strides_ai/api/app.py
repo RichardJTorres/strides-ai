@@ -2,15 +2,19 @@
 
 from contextlib import asynccontextmanager
 
+import sqlalchemy as sa
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .. import db
-from ..config import UPLOADS_DIR, get_settings
+from ..config import UPLOADS_DIR, WEB_DIST_DIR, get_settings
 from ..modes import MODES
 from .conversations import recover_interrupted_turns
 from .deps import init_backend
+from .login import LoginMiddleware, router as login_router
+from .security import CrossSiteGuard
 from .routers import (
     activities,
     analysis,
@@ -23,6 +27,7 @@ from .routers import (
     progress,
     settings,
     status,
+    strava_auth,
     sync,
     usage,
 )
@@ -38,17 +43,36 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Strides AI", lifespan=lifespan)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:5173"],  # Vite dev server
-    allow_methods=["*"],
-    allow_headers=["*"],
+# The interactive API docs list every endpoint; off unless API_DOCS=true (handy in development).
+_docs = get_settings().api_docs
+app = FastAPI(
+    title="Strides AI",
+    lifespan=lifespan,
+    docs_url="/docs" if _docs else None,
+    redoc_url="/redoc" if _docs else None,
+    openapi_url="/openapi.json" if _docs else None,
 )
+
+# Only for a frontend on another origin (the Vite dev server by default). The built frontend is
+# served below from this same origin, so production sets CORS_ORIGINS="" and adds no middleware.
+_cors_origins = get_settings().cors_origin_list
+if _cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_cors_origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+# Nothing under /api or /uploads is reached without a session.
+app.add_middleware(LoginMiddleware)
+# Added last, so it runs first: refuses state-changing requests started by another site, and
+# marks every response nosniff (the login's 401 too).
+app.add_middleware(CrossSiteGuard)
 
 app.mount("/uploads", StaticFiles(directory=str(UPLOADS_DIR), check_dir=False), name="uploads")
 
+app.include_router(login_router, prefix="/api")
+app.include_router(strava_auth.router, prefix="/api")
 app.include_router(settings.router, prefix="/api")
 app.include_router(chat.router, prefix="/api")
 app.include_router(activities.router, prefix="/api")
@@ -75,3 +99,23 @@ def get_modes():
         }
         for name, cfg in MODES.items()
     }
+
+
+@app.api_route("/api/health", methods=["GET", "HEAD"])
+def health():
+    """Liveness and readiness for container health checks: the process answers and the database
+    can be queried. Cheap and unauthenticated; it touches no backend or provider."""
+    try:
+        with db.get_engine().connect() as conn:
+            conn.execute(sa.text("SELECT 1"))
+    except Exception as exc:  # any database failure means not ready
+        return JSONResponse(
+            status_code=503, content={"status": "error", "detail": type(exc).__name__}
+        )
+    return {"status": "ok"}
+
+
+# Mounted last so every /api and /uploads route wins. Navigation is hash-based, so no SPA fallback
+# is needed: html=True serves index.html for "/".
+if WEB_DIST_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=str(WEB_DIST_DIR), html=True), name="web")

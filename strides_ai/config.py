@@ -51,6 +51,29 @@ class Settings(BaseSettings):
 
     # Server
     port: int = 8000
+    # Serve the interactive API docs at /docs, /redoc and /openapi.json. Off by default, since
+    # they list every endpoint to anyone who can reach the server.
+    api_docs: bool = False
+    # Comma-separated origins allowed to call the API from another origin. The default is the Vite
+    # dev server; the built frontend is served by the API itself (same origin), so production needs
+    # none: set CORS_ORIGINS to an empty string there.
+    cors_origins: str = "http://localhost:5173"
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    # Where the app is reached from a browser, e.g. https://strides.example.com. Sets the Strava
+    # OAuth redirect (PUBLIC_URL + /api/strava/callback) and marks the login cookie Secure when it
+    # is https. Empty: both are taken from each request, which suits localhost.
+    public_url: str = ""
+    # Password for the login screen. Empty: no login (only for a machine nobody else can reach).
+    app_password: str = ""
+
+    @field_validator("public_url")
+    @classmethod
+    def _public_url_has_no_trailing_slash(cls, value: str) -> str:
+        return value.strip().rstrip("/")
 
 
 @lru_cache
@@ -69,5 +92,18 @@ load_dotenv()
 
 DATA_DIR = Path(os.environ.get("STRIDES_DATA_DIR", Path.home() / ".strides_ai")).expanduser()
 UPLOADS_DIR = DATA_DIR / "uploads"
-SUPPORTED_IMAGE_TYPES = frozenset({"image/jpeg", "image/png", "image/gif", "image/webp"})
+# The built frontend (`npm run build` in web/). Served by the API when it exists, so one process
+# serves the whole app; in development Vite serves it instead and this directory is usually absent.
+WEB_DIST_DIR = Path(
+    os.environ.get("STRIDES_WEB_DIST", Path(__file__).resolve().parent.parent / "web" / "dist")
+).expanduser()
+# Accepted image types and the extension each is saved under. The extension comes from the type,
+# never from the uploaded file's name, so a file can't be served back as HTML or SVG.
+IMAGE_EXTENSIONS = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/gif": ".gif",
+    "image/webp": ".webp",
+}
+SUPPORTED_IMAGE_TYPES = frozenset(IMAGE_EXTENSIONS)
 MAX_FILE_BYTES = 20 * 1024 * 1024  # 20 MB

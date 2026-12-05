@@ -6,6 +6,8 @@ import { Notice } from "../ui/states";
 import { MODES, THEMES, type Mode, type ThemeConfig } from "../ui/theme";
 import { useUnits } from "../UnitsContext";
 import UsagePanel from "./UsagePanel";
+import StravaConnection from "./StravaConnection";
+import { SignOutSection } from "../LoginGate";
 import type { UnitSystem } from "../units";
 
 interface Provider {
@@ -535,6 +537,7 @@ export default function Settings({ mode, setMode, theme, onProviderChanged }: Pr
             <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1">
               Strava Sync
             </h3>
+            <StravaConnection />
             <p className="text-xs text-gray-600 mb-3">
               Re-fetches your complete Strava activity history. Use this after switching modes for
               the first time, or to rehydrate the database after moving to a new machine.
@@ -647,6 +650,8 @@ export default function Settings({ mode, setMode, theme, onProviderChanged }: Pr
           </section>
 
           <UsagePanel />
+
+          <SignOutSection />
         </div>
       </div>
     </div>
