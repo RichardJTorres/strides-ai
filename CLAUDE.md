@@ -126,7 +126,7 @@ The Vite dev server proxies `/api` and `/uploads` → `localhost:8000` (`web/vit
 
 ### Docker (`Dockerfile`, `docker-compose.yml`)
 
-Multi-stage: Node 20 builds `web/dist`, then `python:3.11-slim` installs the dependencies (read from `pyproject.toml`, own layer) and the source tree as an editable install in `/app`, because `db/engine.py` finds migrations at `<repo>/alembic` relative to the package. Runs as uid 1000 with `STRIDES_DATA_DIR=/data` (a volume), `CORS_ORIGINS=""`, `HEALTHCHECK` on `/api/health`. Startup still exits unless the Strava and provider keys are set. `docker-compose.yml` runs the GHCR image with data bind-mounted from `STRIDES_DATA_PATH`, published on loopback only (the app has no login).
+Multi-stage: Node 20 builds `web/dist`, then `python:3.11-slim` installs the dependencies (read from `pyproject.toml`, own layer) and the source tree as an editable install in `/app`, because `db/engine.py` finds migrations at `<repo>/alembic` relative to the package. Runs as uid 1000 with `STRIDES_DATA_DIR=/data` (a volume), `CORS_ORIGINS=""`, `HEALTHCHECK` on `/api/health`. Startup still exits unless the Strava and provider keys are set. `docker-compose.yml` runs the GHCR image with data bind-mounted from `STRIDES_DATA_PATH`, published on loopback only (behind a tunnel or proxy, with `APP_PASSWORD` or an access layer as the login).
 
 ### Units (`strides_ai/units.py`, `web/src/units.ts`)
 

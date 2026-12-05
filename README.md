@@ -70,9 +70,10 @@ docker run -d -p 127.0.0.1:8000:8000 --env-file .env -v "$PWD/data:/data" stride
 
 Open <http://localhost:8000>. `GET /api/health` returns 200 when the app and its database
 answer. [`docker-compose.yml`](docker-compose.yml) runs the published image on a server (see the
-steps at its top). The app has no login, so keep the port on loopback and put a tunnel or
-reverse proxy in front of it. Connecting Strava still uses the local OAuth callback on
-`localhost:8282`, which a remote server cannot receive yet.
+steps at its top). Keep the port on loopback and put a tunnel or reverse proxy in front of it,
+with `APP_PASSWORD` or an access layer such as Cloudflare Access as the login, and `PUBLIC_URL`
+set so the Strava callback comes back to the server (see
+[Running it on a server](docs/getting-started.md#running-it-on-a-server)).
 
 ## Documentation
 
