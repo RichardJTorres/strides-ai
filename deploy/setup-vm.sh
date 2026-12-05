@@ -31,14 +31,9 @@ if ! command -v docker >/dev/null; then
   sudo apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-compose-plugin
 fi
 
-if ! command -v cloudflared >/dev/null; then
-  echo "==> Installing cloudflared"
-  sudo mkdir -p --mode=0755 /usr/share/keyrings
-  curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
-  echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main" \
-    | sudo tee /etc/apt/sources.list.d/cloudflared.list >/dev/null
-  sudo apt-get update -qq
-  sudo apt-get install -y -qq cloudflared
+if ! command -v tailscale >/dev/null; then
+  echo "==> Installing Tailscale"
+  curl -fsSL https://tailscale.com/install.sh | sh
 fi
 
 echo "==> Preparing $APP_DIR"
@@ -100,7 +95,7 @@ sudo systemctl start strides-update.service
 
 for i in $(seq 1 30); do
   if curl -fsS --max-time 5 http://127.0.0.1:8000/api/health >/dev/null; then
-    echo "Strides is up on http://127.0.0.1:8000 (reach it through the Cloudflare Tunnel)."
+    echo "Strides is up on http://127.0.0.1:8000 (reach it through Tailscale: see the guide)."
     exit 0
   fi
   sleep 2
