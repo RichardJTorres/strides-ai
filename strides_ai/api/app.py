@@ -11,6 +11,7 @@ from ..config import UPLOADS_DIR, get_settings
 from ..modes import MODES
 from .conversations import recover_interrupted_turns
 from .deps import init_backend
+from .security import CrossSiteGuard
 from .routers import (
     activities,
     analysis,
@@ -38,7 +39,15 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Strides AI", lifespan=lifespan)
+# The interactive API docs list every endpoint; off unless API_DOCS=true (handy in development).
+_docs = get_settings().api_docs
+app = FastAPI(
+    title="Strides AI",
+    lifespan=lifespan,
+    docs_url="/docs" if _docs else None,
+    redoc_url="/redoc" if _docs else None,
+    openapi_url="/openapi.json" if _docs else None,
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -46,6 +55,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Added after CORS, so it runs first: refuses state-changing requests started by another site.
+app.add_middleware(CrossSiteGuard)
 
 app.mount("/uploads", StaticFiles(directory=str(UPLOADS_DIR), check_dir=False), name="uploads")
 

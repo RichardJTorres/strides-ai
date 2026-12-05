@@ -122,6 +122,8 @@ FastAPI app; a single backend instance is created at startup via FastAPI's lifes
 
 The Vite dev server proxies `/api` and `/uploads` → `localhost:8000` (`web/vite.config.ts`), so no CORS issues in dev.
 
+`api/security.py`'s `CrossSiteGuard` (pure ASGI) refuses a POST/PUT/PATCH/DELETE that a browser marks as started by another site (`Sec-Fetch-Site`, else `Origin` vs `Host`) with 403, since several endpoints take form or query input that needs no CORS preflight; requests without those headers (scripts, tests) pass. It adds `X-Content-Type-Options: nosniff` to every response. Chat images are saved under the extension of their content type (`config.IMAGE_EXTENSIONS`), never the uploaded name's.
+
 ### Units (`strides_ai/units.py`, `web/src/units.ts`)
 
 Every stored measurement is SI-based: meters, s/km, m/km, kg, ml (`distance_km` on `WorkoutDetail` and `RaceDetail` is the one km column). Nothing is ever stored in the athlete's display units. The `unit_system` setting (`metric` default | `imperial`, `settings` table, `GET/PUT /api/settings`) only controls display and what the coach is told.
@@ -198,6 +200,7 @@ Incremental by default — stops at the first activity ID already in the DB. Ful
 | `THINKING_EFFORT` | Optional; `off` / `low` / `medium` (default) / `high` — chat thinking effort for every provider (`CLAUDE_THINKING_EFFORT` is the old name) |
 | `GEMINI_MODEL` | Optional; defaults to `gemini-2.0-flash` |
 | `PORT` | Optional; defaults to `8000` |
+| `API_DOCS` | Optional; `true` serves `/docs`, `/redoc` and `/openapi.json` (off by default) |
 
 Copy `.env.example` to `.env` to get started.
 

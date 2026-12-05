@@ -51,6 +51,9 @@ class Settings(BaseSettings):
 
     # Server
     port: int = 8000
+    # Serve the interactive API docs at /docs, /redoc and /openapi.json. Off by default, since
+    # they list every endpoint to anyone who can reach the server.
+    api_docs: bool = False
 
 
 @lru_cache
@@ -69,5 +72,13 @@ load_dotenv()
 
 DATA_DIR = Path(os.environ.get("STRIDES_DATA_DIR", Path.home() / ".strides_ai")).expanduser()
 UPLOADS_DIR = DATA_DIR / "uploads"
-SUPPORTED_IMAGE_TYPES = frozenset({"image/jpeg", "image/png", "image/gif", "image/webp"})
+# Accepted image types and the extension each is saved under. The extension comes from the type,
+# never from the uploaded file's name, so a file can't be served back as HTML or SVG.
+IMAGE_EXTENSIONS = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/gif": ".gif",
+    "image/webp": ".webp",
+}
+SUPPORTED_IMAGE_TYPES = frozenset(IMAGE_EXTENSIONS)
 MAX_FILE_BYTES = 20 * 1024 * 1024  # 20 MB
