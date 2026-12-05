@@ -2,12 +2,14 @@
 
 from contextlib import asynccontextmanager
 
+import sqlalchemy as sa
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .. import db
-from ..config import UPLOADS_DIR, get_settings
+from ..config import UPLOADS_DIR, WEB_DIST_DIR, get_settings
 from ..modes import MODES
 from .conversations import recover_interrupted_turns
 from .deps import init_backend
@@ -40,12 +42,16 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Strides AI", lifespan=lifespan)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:5173"],  # Vite dev server
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# Only for a frontend on another origin (the Vite dev server by default). The built frontend is
+# served below from this same origin, so production sets CORS_ORIGINS="" and adds no middleware.
+_cors_origins = get_settings().cors_origin_list
+if _cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_cors_origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
 app.mount("/uploads", StaticFiles(directory=str(UPLOADS_DIR), check_dir=False), name="uploads")
 
@@ -75,3 +81,23 @@ def get_modes():
         }
         for name, cfg in MODES.items()
     }
+
+
+@app.api_route("/api/health", methods=["GET", "HEAD"])
+def health():
+    """Liveness and readiness for container health checks: the process answers and the database
+    can be queried. Cheap and unauthenticated; it touches no backend or provider."""
+    try:
+        with db.get_engine().connect() as conn:
+            conn.execute(sa.text("SELECT 1"))
+    except Exception as exc:  # any database failure means not ready
+        return JSONResponse(
+            status_code=503, content={"status": "error", "detail": type(exc).__name__}
+        )
+    return {"status": "ok"}
+
+
+# Mounted last so every /api and /uploads route wins. Navigation is hash-based, so no SPA fallback
+# is needed: html=True serves index.html for "/".
+if WEB_DIST_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=str(WEB_DIST_DIR), html=True), name="web")
