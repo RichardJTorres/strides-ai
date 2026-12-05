@@ -120,7 +120,11 @@ Separate system prompts and conversation history per mode (the profile is shared
 
 FastAPI app; a single backend instance is created at startup via FastAPI's lifespan context manager (`deps.py`). `/api/chat` is SSE — a sync `stream_turn` thread writes tokens into a `queue.SimpleQueue`, which an async generator drains. The frontend parses `data:` lines and a `[MEMORIES]` sentinel sent after the full response.
 
-The Vite dev server proxies `/api` and `/uploads` → `localhost:8000` (`web/vite.config.ts`), so no CORS issues in dev.
+The Vite dev server proxies `/api` and `/uploads` → `localhost:8000` (`web/vite.config.ts`), so no CORS issues in dev. CORS is only for another origin: `CORS_ORIGINS` (comma-separated, default the Vite dev server, empty adds no middleware). When `web/dist` exists (or `STRIDES_WEB_DIST`), the API mounts it at `/` last, so one process serves the whole app; navigation is hash-based, so no SPA fallback. `GET|HEAD /api/health` is the unauthenticated liveness/readiness check (`SELECT 1`, 503 on failure).
+
+### Docker (`Dockerfile`, `docker-compose.yml`)
+
+Multi-stage: Node 20 builds `web/dist`, then `python:3.11-slim` installs the dependencies (read from `pyproject.toml`, own layer) and the source tree as an editable install in `/app`, because `db/engine.py` finds migrations at `<repo>/alembic` relative to the package. Runs as uid 1000 with `STRIDES_DATA_DIR=/data` (a volume), `CORS_ORIGINS=""`, `HEALTHCHECK` on `/api/health`. Startup still exits unless the Strava and provider keys are set. `docker-compose.yml` runs the GHCR image with data bind-mounted from `STRIDES_DATA_PATH`, published on loopback only (the app has no login).
 
 ### Units (`strides_ai/units.py`, `web/src/units.ts`)
 

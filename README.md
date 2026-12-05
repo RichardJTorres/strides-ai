@@ -57,6 +57,22 @@ Open <http://localhost:5173>, go to **Activities** and click **Sync Activities**
 [Getting Started guide](docs/getting-started.md) covers each step, including creating the
 Strava app.
 
+### Docker
+
+The image builds the web UI and serves it from the API on one port, with all data in `/data`:
+
+```bash
+docker build -t strides-ai .
+mkdir -p data && sudo chown 1000:1000 data   # the container runs as uid 1000
+docker run -d -p 127.0.0.1:8000:8000 --env-file .env -v "$PWD/data:/data" strides-ai
+```
+
+Open <http://localhost:8000>. `GET /api/health` returns 200 when the app and its database
+answer. [`docker-compose.yml`](docker-compose.yml) runs the published image on a server (see the
+steps at its top). The app has no login, so keep the port on loopback and put a tunnel or
+reverse proxy in front of it. Connecting Strava still uses the local OAuth callback on
+`localhost:8282`, which a remote server cannot receive yet.
+
 ## Documentation
 
 | Document | What it covers |
@@ -83,6 +99,7 @@ All configuration is in `.env`. See [`.env.example`](.env.example) for a comment
 | `CHAT_LIMITS` | No | JSON overrides for per-turn limits (see [Advanced: chat limits](#advanced-chat-limits)) |
 | `PORT` | No | API port, default `8000`. The Vite dev proxy always targets `localhost:8000`, so with `make dev` the UI only works if you leave this as 8000. |
 | `STRIDES_DATA_DIR` | No | Where local data lives, default `~/.strides_ai` |
+| `CORS_ORIGINS` | No | Comma-separated origins allowed to call the API from another origin. Default `http://localhost:5173` (the Vite dev server); empty disables CORS. The Docker image sets it empty, since it serves the UI itself. |
 
 ### LLM providers
 

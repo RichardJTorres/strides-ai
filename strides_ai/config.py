@@ -51,6 +51,14 @@ class Settings(BaseSettings):
 
     # Server
     port: int = 8000
+    # Comma-separated origins allowed to call the API from another origin. The default is the Vite
+    # dev server; the built frontend is served by the API itself (same origin), so production needs
+    # none: set CORS_ORIGINS to an empty string there.
+    cors_origins: str = "http://localhost:5173"
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
 
 @lru_cache
@@ -69,5 +77,10 @@ load_dotenv()
 
 DATA_DIR = Path(os.environ.get("STRIDES_DATA_DIR", Path.home() / ".strides_ai")).expanduser()
 UPLOADS_DIR = DATA_DIR / "uploads"
+# The built frontend (`npm run build` in web/). Served by the API when it exists, so one process
+# serves the whole app; in development Vite serves it instead and this directory is usually absent.
+WEB_DIST_DIR = Path(
+    os.environ.get("STRIDES_WEB_DIST", Path(__file__).resolve().parent.parent / "web" / "dist")
+).expanduser()
 SUPPORTED_IMAGE_TYPES = frozenset({"image/jpeg", "image/png", "image/gif", "image/webp"})
 MAX_FILE_BYTES = 20 * 1024 * 1024  # 20 MB

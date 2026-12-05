@@ -1,0 +1,31 @@
+# Runs Strides from the image CI publishes. On the host:
+#   1. Put a .env next to this file (see .env.example) with the Strava and LLM credentials.
+#   2. Create the data directory and give it to the container's user (uid 1000), otherwise
+#      Docker creates it as root and the app cannot open its database:
+#        sudo mkdir -p /mnt/strides-data && sudo chown 1000:1000 /mnt/strides-data
+#      and set STRIDES_DATA_PATH=/mnt/strides-data in the shell or in .env. Left unset, the data
+#      goes to ./data, which needs the same mkdir and chown.
+#   3. docker compose pull && docker compose up -d
+services:
+  strides:
+    image: ghcr.io/richardjtorres/strides-ai:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Fixed inside the container; publish a different host port with STRIDES_PORT instead.
+      PORT: "8000"
+      STRIDES_DATA_DIR: /data
+    volumes:
+      # SQLite database, Strava token and uploads. Point this at the persistent disk.
+      - ${STRIDES_DATA_PATH:-./data}:/data
+    ports:
+      # Loopback only: the app has no login, so reach it through a tunnel or reverse proxy on the
+      # host rather than exposing it on the VM's public address.
+      - "127.0.0.1:${STRIDES_PORT:-8000}:8000"
+    # The e2-micro has 1 GB; the app idles around 165 MB. Leave room for Docker and the OS.
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
