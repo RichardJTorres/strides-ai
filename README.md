@@ -53,7 +53,8 @@ make install
 make dev                  # API on :8000, web UI on :5173
 ```
 
-Open <http://localhost:5173>, go to **Activities** and click **Sync Activities** to connect Strava. The
+Open <http://localhost:5173>, go to **Settings → Strava Sync → Connect Strava**, then
+**Activities → Sync Activities**. The
 [Getting Started guide](docs/getting-started.md) covers each step, including creating the
 Strava app.
 
@@ -83,6 +84,8 @@ All configuration is in `.env`. See [`.env.example`](.env.example) for a comment
 | `CHAT_LIMITS` | No | JSON overrides for per-turn limits (see [Advanced: chat limits](#advanced-chat-limits)) |
 | `PORT` | No | API port, default `8000`. The Vite dev proxy always targets `localhost:8000`, so with `make dev` the UI only works if you leave this as 8000. |
 | `STRIDES_DATA_DIR` | No | Where local data lives, default `~/.strides_ai` |
+| `APP_PASSWORD` | On a server | Password for the login screen. Empty means no login, which is only safe on a machine nobody else can reach (see [Running it on a server](docs/getting-started.md#running-it-on-a-server)) |
+| `PUBLIC_URL` | On a server | The address you open the app at, e.g. `https://strides.example.com`. Sets the Strava callback (`PUBLIC_URL/api/strava/callback`) and makes the login cookie Secure. Empty: taken from each request |
 
 ### LLM providers
 
@@ -106,6 +109,7 @@ Everything is stored locally in `~/.strides_ai/` (or `STRIDES_DATA_DIR`):
 |---|---|
 | `activities.db` | SQLite: activities and their analysis, chat history, memories, profile, calendar, settings, usage log |
 | `token.json` | Your Strava OAuth token (refreshed automatically) |
+| `session_secret` | Signs login sessions when `APP_PASSWORD` is set (created on first sign-in) |
 | `uploads/` | Files you attach in chat |
 | `backups/` | Database backups some migrations write before they change data |
 
