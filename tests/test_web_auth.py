@@ -80,6 +80,11 @@ def test_session_is_rejected_when_forged_expired_or_password_changed(settings):
     assert not login.session_valid(good)
 
 
+def test_health_check_stays_public(client, settings, tmp_db):
+    settings.app_password = "pw"
+    assert client.get("/api/health").status_code == 200
+
+
 def test_non_api_paths_stay_public(client, settings):
     settings.app_password = "pw"
     # The SPA shell itself carries no data; only /api and /uploads are guarded.

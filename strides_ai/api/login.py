@@ -24,8 +24,11 @@ SESSION_DAYS = 30
 FAILED_LOGIN_DELAY_S = 1.0
 SECRET_FILE = DATA_DIR / "session_secret"
 
-# Reachable without a session: the login itself, and what the UI asks before showing it.
-PUBLIC_PATHS = frozenset({"/api/auth/session", "/api/auth/login", "/api/auth/logout"})
+# Reachable without a session: the login itself, what the UI asks before showing it, and the
+# container health check (it reports only that the process and database answer).
+PUBLIC_PATHS = frozenset(
+    {"/api/auth/session", "/api/auth/login", "/api/auth/logout", "/api/health"}
+)
 PROTECTED_PREFIXES = ("/api/", "/uploads/")
 
 router = APIRouter()
