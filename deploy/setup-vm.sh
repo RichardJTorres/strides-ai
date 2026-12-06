@@ -9,14 +9,15 @@ APP_DIR=/opt/strides
 RAW=https://raw.githubusercontent.com/RichardJTorres/strides-ai/main
 
 # 1 GB of RAM is tight for Docker pulls; 1 GB of swap keeps them from being OOM-killed.
-if ! swapon --show | grep -q /swapfile; then
+if [ ! -f /swapfile ]; then
   echo "==> Adding 1 GB swap"
   sudo fallocate -l 1G /swapfile
   sudo chmod 600 /swapfile
   sudo mkswap /swapfile >/dev/null
-  sudo swapon /swapfile
-  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
 fi
+# /proc/swaps is readable without root, unlike some `swapon --show` setups.
+grep -q '^/swapfile ' /proc/swaps || sudo swapon /swapfile
+grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
 
 if ! command -v docker >/dev/null; then
   echo "==> Installing Docker (official apt repository)"
