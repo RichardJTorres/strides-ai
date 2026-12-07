@@ -295,11 +295,22 @@ def entry_summary(w: dict, units: UnitSystem = DEFAULT_UNIT_SYSTEM, with_id: boo
     return f"{prefix}{fmt_day(w.get('date'))}: " + ", ".join(bits) + _workout_detail_lines(w)
 
 
+def entry_label_line(w: dict) -> str:
+    """The athlete's label on a travel or other entry ("" for anything else): its type column only
+    says "Travel", so without this the coach never learns where or what."""
+    if w.get("kind") not in ("travel", "other"):
+        return ""
+    label = " ".join((w.get("title") or "").split())
+    if len(label) > WORKOUT_NOTE_CHARS:
+        label = label[: WORKOUT_NOTE_CHARS - 1].rstrip() + "…"
+    return f"\n{'':10s}   label: {label}" if label else ""
+
+
 def plan_row_text(
     w: dict, units: UnitSystem = DEFAULT_UNIT_SYSTEM, *, include_details: bool = True
 ) -> str:
-    """One planned entry as a table row (id, weekday date, type, measurements) plus its race and
-    structure lines. Shared by the upcoming-workouts table and the get_calendar lookup tool."""
+    """One planned entry as a table row (id, weekday date, type, measurements) plus its race, label
+    and structure lines. Shared by the upcoming-workouts table and the get_calendar lookup tool."""
     m = PlanRow.measure_field(w, "distance_km", units) if w.get("distance_km") else None
     dist = m.formatted if m else "—"
     e = PlanRow.measure_field(w, "elevation_m", units) if w.get("elevation_m") else None
@@ -319,6 +330,7 @@ def plan_row_text(
         if w.get("priority"):
             bits.append(f"priority {w['priority']}")
         row += f"\n{'':10s}   race: " + ", ".join(bits)
+    row += entry_label_line(w)
     structure = structure_from_json(w.get("structure_json"))
     if structure:
         row += f"\n{'':10s}   structure: {render_text(structure)}"

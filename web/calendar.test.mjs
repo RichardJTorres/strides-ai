@@ -126,6 +126,53 @@ test('each accept attempt gets its own idempotency key', () => {
   assert.notEqual(ops.newRequestId(), ops.newRequestId());
 });
 
+// ── Travel blocks ───────────────────────────────────────────────────────────────
+
+test('a travel block covers every day, across month, year and clock changes', () => {
+  assert.deepEqual(ops.travelDays('2026-12-30', '2027-01-02').days,
+    ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']);
+  assert.deepEqual(ops.travelDays('2027-03-13', '2027-03-15').days, ['2027-03-13', '2027-03-14', '2027-03-15']);
+  assert.deepEqual(ops.travelDays('2026-12-30', '2026-12-30').days, ['2026-12-30']);
+});
+
+test('a travel block refuses a bad, backwards or absurdly long range', () => {
+  for (const [start, end] of [['2026-12-10', ''], ['2026-12-10', '20266-12-12'], ['2026-12-10', '2026-12-09'], ['2026-12-10', '2036-12-12']]) {
+    const result = ops.travelDays(start, end);
+    assert.deepEqual(result.days, []);
+    assert.ok(result.error, `${start}..${end}`);
+  }
+  assert.equal(ops.travelDays('2027-01-01', '2028-01-01').days.length, ops.MAX_TRAVEL_DAYS);
+  assert.ok(ops.travelDays('2027-01-01', '2028-01-02').error);
+});
+
+const trip = (id, date, title) => ({ id, date, kind: 'travel', workout_type: 'Travel', title });
+
+test('travel writes one entry per day and never doubles a day that already has that label', () => {
+  const plan = { '2026-12-20': [trip(1, '2026-12-20', 'Japan')], '2026-12-21': [trip(2, '2026-12-21', 'Flight')] };
+  const made = ops.travelOps(['2026-12-20', '2026-12-21', '2026-12-22'], { title: ' Japan ', notes: '  ' }, plan);
+  assert.deepEqual(made, [
+    { op: 'create', kind: 'travel', date: '2026-12-21', title: 'Japan', notes: null },
+    { op: 'create', kind: 'travel', date: '2026-12-22', title: 'Japan', notes: null },
+  ]);
+  // No label is a label too: the stored null matches the empty field.
+  assert.deepEqual(ops.travelOps(['A'], { title: '', notes: 'x' }, { A: [trip(3, 'A', null)] }), []);
+});
+
+test('removing travel deletes only the travel entries on the chosen days', () => {
+  const plan = { A: [trip(1, 'A', 'x'), run], B: [race], C: [trip(4, 'C', 'x')] };
+  assert.deepEqual(ops.deleteOps(ops.travelEntriesOn(plan, ['A', 'B'])), [{ op: 'delete', id: 1 }]);
+});
+
+test('a removal names every label it would take', () => {
+  const entries = [trip(1, 'A', 'Japan'), trip(2, 'B', 'Japan'), trip(3, 'B', 'Flight'), trip(4, 'C', null)];
+  assert.equal(ops.travelSummary(entries), 'Japan ×2, Flight, no label');
+});
+
+test('blocking and unblocking days leaves other blocked days alone', () => {
+  assert.deepEqual(ops.withBlocked(['A', 'Z'], ['A', 'B'], true), ['Z', 'A', 'B']);
+  assert.deepEqual(ops.withBlocked(['A', 'Z'], ['A', 'B'], false), ['Z']);
+});
+
 // ── "What if" ───────────────────────────────────────────────────────────────────
 
 test('what if evaluates the same body Save would send: a create for a new entry', () => {

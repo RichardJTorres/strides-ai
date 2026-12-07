@@ -472,3 +472,20 @@ def test_build_training_log_hybrid_header_has_type_column():
 def test_build_system_tells_coach_to_chunk_plan_writes():
     system = build_system("", [], "running", [])
     assert PLAN_CHUNK_RULE in system
+
+
+def test_travel_label_reaches_the_coach_near_and_far(tmp_db):
+    from sqlmodel import Session
+
+    from strides_ai.db import calendar as calendar_crud
+    from strides_ai.db.engine import get_engine
+
+    soon = (date.today() + timedelta(days=2)).isoformat()
+    far = (date.today() + timedelta(days=30)).isoformat()
+    with Session(get_engine()) as session:
+        calendar_crud.create_entry(session, {"kind": "travel", "date": soon, "title": "Japan"})
+        calendar_crud.create_entry(session, {"kind": "other", "date": far, "title": "Moving house"})
+
+    result = build_system("", [])
+    assert "label: Japan" in result
+    assert "label: Moving house" in result

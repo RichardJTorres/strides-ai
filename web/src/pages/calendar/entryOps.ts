@@ -63,6 +63,67 @@ export const newRequestId = () =>
     ? crypto.randomUUID()
     : `req-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
+// ── Travel blocks ───────────────────────────────────────────────────────────────
+// A trip is not a stored object: it is one travel entry per day, written as one change set.
+
+/** Far past any real trip, so a mistyped year is refused instead of writing thousands of days. */
+export const MAX_TRAVEL_DAYS = 366;
+
+/** Every date from `start` through `end` ("YYYY-MM-DD", inclusive), or why there are none. */
+export function travelDays(start: string, end: string): { days: string[]; error: string | null } {
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  // UTC has no daylight saving, so a day is always the same number of milliseconds.
+  const from = Date.parse(`${start}T00:00:00Z`);
+  const to = Date.parse(`${end}T00:00:00Z`);
+  const refuse = (error: string) => ({ days: [], error });
+  if (!iso.test(start) || !iso.test(end) || Number.isNaN(from) || Number.isNaN(to)) {
+    return refuse("Enter a valid end date.");
+  }
+  if (to < from) return refuse("The end date is before the start date.");
+  const count = Math.round((to - from) / 86_400_000) + 1;
+  if (count > MAX_TRAVEL_DAYS) return refuse(`A travel block can be at most ${MAX_TRAVEL_DAYS} days.`);
+  return {
+    days: Array.from({ length: count }, (_, i) => new Date(from + i * 86_400_000).toISOString().slice(0, 10)),
+    error: null,
+  };
+}
+
+/** One travel entry per day. A day that already has travel with the same label is skipped, so
+ *  re-adding or extending a trip never doubles it; other travel that day (a flight) stays. */
+export function travelOps(
+  days: string[], details: { title: string; notes: string }, plan: Plan,
+): CalendarOp[] {
+  const title = details.title.trim() || null;
+  const notes = details.notes.trim() || null;
+  return days
+    .filter(date => !(plan[date] ?? []).some(e => e.kind === "travel" && (e.title || null) === title))
+    .map(date => ({ op: "create", kind: "travel", date, title, notes }));
+}
+
+/** The travel entries on any of `days`. */
+export const travelEntriesOn = (plan: Plan, days: string[]): Entry[] =>
+  days.flatMap(date => (plan[date] ?? []).filter(e => e.kind === "travel"));
+
+/** "Japan ×5, Flight": what a removal would take, so its confirmation can name it. */
+export function travelSummary(entries: Entry[]): string {
+  const counts = new Map<string, number>();
+  for (const e of entries) {
+    const label = e.title || "no label";
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  return Array.from(counts).map(([label, n]) => (n > 1 ? `${label} ×${n}` : label)).join(", ");
+}
+
+export const deleteOps = (entries: Entry[]): CalendarOp[] =>
+  entries.map(e => ({ op: "delete", id: e.id }));
+
+/** The blocked-day list with `days` added or removed. */
+export function withBlocked(current: string[], days: string[], blocked: boolean): string[] {
+  const changed = new Set(days);
+  const kept = current.filter(d => !changed.has(d));
+  return blocked ? [...kept, ...days] : kept;
+}
+
 /** Strict `H:MM:SS` / `MM:SS` -> seconds, else null (mirrors strides_ai.kinds.parse_goal_time). */
 export function parseGoalTime(text: string): number | null {
   const m = /^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})$/.exec(text.trim());

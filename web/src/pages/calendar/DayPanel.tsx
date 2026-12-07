@@ -11,10 +11,14 @@ import {
   RACE_PRIORITIES, RACE_SPORTS, ROUTE_CAPABLE_WORKOUT_TYPES, VERDICT_STYLES, WORKOUT_COLORS,
   WORKOUT_TYPE_GROUPS, keepsStructure,
 } from "./constants";
-import { buildEntryBody, failureMessage, formatGoalTime, whatIfOps, type EntryForm } from "./entryOps";
+import {
+  buildEntryBody, failureMessage, formatGoalTime, travelDays, travelOps, whatIfOps, type EntryForm,
+} from "./entryOps";
+import NoTrainingCheckbox from "./NoTrainingCheckbox";
 import type {
-  Activity, ComplianceById, Entry, EntryKind, NutritionData, Prefs, RouteAnalysis, RoutePreview,
+  Activity, ComplianceById, Entry, EntryKind, NutritionData, Plan, Prefs, RouteAnalysis, RoutePreview,
 } from "./types";
+import { useBulkWrite } from "./useBulkWrite";
 import { useDistance } from "./useDistance";
 import WhatIfPanel from "./WhatIfPanel";
 
@@ -43,8 +47,11 @@ interface Props {
   compliance: ComplianceById;
   /** The day's activities: the one matched to each entry, and the rest. */
   split: { byEntry: Record<number, Activity>; others: Activity[] };
+  /** The whole calendar: a travel block looks at the days after this one. */
+  plan: Plan;
   prefs: Prefs;
   toggleBlocked: (date: string) => void;
+  setBlocked: (dates: string[], blocked: boolean) => void;
   reloadPlan: () => Promise<void>;
   editMode: boolean;
   setEditMode: Dispatch<SetStateAction<boolean>>;
@@ -57,8 +64,8 @@ interface Props {
  * selected, which is what resets every transient flag below.
  */
 export default function DayPanel({
-  selectedDate, entries, compliance, split, prefs, toggleBlocked, reloadPlan, editMode,
-  setEditMode, onClose,
+  selectedDate, entries, compliance, split, plan, prefs, toggleBlocked, setBlocked, reloadPlan,
+  editMode, setEditMode, onClose,
 }: Props) {
   // Which entry is open: its id, "new" for the add form, or null when a busy day has none picked.
   const [active, setActive] = useState<number | "new" | null>(
@@ -142,6 +149,8 @@ export default function DayPanel({
             kind={activeEntry ? activeEntry.kind : newKind}
             matched={activeEntry ? split.byEntry[activeEntry.id] : undefined}
             dayActivities={activeEntry && split.byEntry[activeEntry.id] ? [split.byEntry[activeEntry.id], ...split.others] : split.others}
+            plan={plan}
+            setBlocked={setBlocked}
             reloadPlan={reloadPlan}
             editMode={editMode}
             setEditMode={setEditMode}
@@ -172,6 +181,8 @@ interface EditorProps {
   matched: Activity | undefined;
   /** The day's activities not matched to a workout: candidates for a race result. */
   dayActivities: Activity[];
+  plan: Plan;
+  setBlocked: (dates: string[], blocked: boolean) => void;
   reloadPlan: () => Promise<void>;
   editMode: boolean;
   setEditMode: Dispatch<SetStateAction<boolean>>;
@@ -184,8 +195,8 @@ interface EditorProps {
 
 /** View or edit one entry (or the add form for a new one), with its route and nutrition. */
 function EntryEditor({
-  selectedDate, entry: selectedWorkout, kind, matched, dayActivities, reloadPlan, editMode,
-  setEditMode, onDone, onCreated, onDeleted, onCancelNew,
+  selectedDate, entry: selectedWorkout, kind, matched, dayActivities, plan, setBlocked, reloadPlan,
+  editMode, setEditMode, onDone, onCreated, onDeleted, onCancelNew,
 }: EditorProps) {
   const canHaveRoute = kind === "race"
     ? (selectedWorkout?.sport ?? "run") !== "other"
@@ -250,6 +261,15 @@ function EntryEditor({
   );
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // A new travel entry can run past this day; empty means this day only.
+  const [travelEnd, setTravelEnd] = useState("");
+  const [noTraining, setNoTraining] = useState(false);
+  const [savingTravel, setSavingTravel] = useState(false);
+  const bulk = useBulkWrite();
+  const isNewTravel = !selectedWorkout && kind === "travel";
+  const travelBlock = isNewTravel && travelEnd && travelEnd !== selectedDate
+    ? travelDays(selectedDate, travelEnd)
+    : null;
 
   // While the create/edit form is showing (either editing an existing workout, or adding a
   // brand-new one — which renders the same form without editMode ever becoming true), autofill
@@ -329,6 +349,33 @@ function EntryEditor({
       // The form stays open with what was typed, so nothing is lost.
       const why = e instanceof Error && e.message ? ` ${e.message}` : "";
       setSaveError(`Couldn't save this.${why || " Check your connection and try again."}`);
+    }
+  };
+
+  // Several days of travel: one entry per day in one write. A single day is an ordinary save.
+  const saveTravelBlock = async () => {
+    if (!travelBlock) return;
+    const { days, error } = travelBlock;
+    if (error) { setSaveError(error); return; }
+    const ops = travelOps(days, { title: form.title, notes: form.description }, plan);
+    if (!ops.length && !noTraining) {
+      setSaveError("Those days already have this travel, so there is nothing to add.");
+      return;
+    }
+    setSavingTravel(true);
+    setSaveError(null);
+    try {
+      const created = ops.length ? (await bulk(ops)).created : [];
+      if (noTraining) setBlocked(days, true);
+      await reloadPlan();
+      // Open the entry made for this day; if it already had one, show the day's list.
+      if (ops[0]?.date === selectedDate && created[0] != null) onCreated(created[0]);
+      else onCancelNew();
+    } catch (e) {
+      const why = e instanceof Error && e.message ? ` ${e.message}` : "";
+      setSaveError(`Couldn't save this.${why}`);
+    } finally {
+      setSavingTravel(false);
     }
   };
 
@@ -672,6 +719,29 @@ function EntryEditor({
                 />
               </div>
             )}
+            {isNewTravel && (
+              <div className="space-y-2">
+                <div>
+                  <label className="text-xs text-gray-500 mb-1 block" htmlFor="travel-end">Ends on (optional)</label>
+                  <input
+                    id="travel-end"
+                    type="date"
+                    min={selectedDate}
+                    value={travelEnd}
+                    onChange={e => { setTravelEnd(e.target.value); setSaveError(null); }}
+                    className={field}
+                  />
+                  {travelBlock && !travelBlock.error && (
+                    <p className="text-xs text-gray-500 mt-1">
+                      {travelBlock.days.length} days, starting {formatDate(selectedDate)}
+                    </p>
+                  )}
+                </div>
+                {travelBlock && !travelBlock.error && (
+                  <NoTrainingCheckbox checked={noTraining} onChange={setNoTraining} />
+                )}
+              </div>
+            )}
             {kind === "race" && (
               <div className="grid grid-cols-3 gap-2">
                 <div>
@@ -797,7 +867,11 @@ function EntryEditor({
             </div>
             )}
             <div className="flex gap-2">
-              <Button className="flex-1" onClick={saveWorkout}>Save</Button>
+              <Button
+                className="flex-1"
+                onClick={travelBlock ? saveTravelBlock : saveWorkout}
+                loading={savingTravel}
+              >Save</Button>
               <Button
                 variant="secondary"
                 className="flex-1"

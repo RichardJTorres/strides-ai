@@ -1,15 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { navigate } from "../../nav";
 import { useProgress } from "../../progress/api";
-import Button from "../../ui/Button";
-import { formatDate } from "../../ui/format";
 import { ErrorState, Notice } from "../../ui/states";
 
 import DayPanel from "./DayPanel";
 import GenerateModal from "./GenerateModal";
-import { buildGrid, chunkWeeks, dateToStr, rangeLength, splitActivities } from "./grid";
+import { buildGrid, chunkWeeks, dateToStr, splitActivities } from "./grid";
 import { applyMove, datePatch, failureMessage, findEntry } from "./entryOps";
 import MonthGrid from "./MonthGrid";
+import RangePanel from "./RangePanel";
 import type { DateRange, GridProps } from "./types";
 import { useCalendarData } from "./useCalendarData";
 import WeekModal from "./WeekModal";
@@ -31,7 +30,7 @@ export default function Calendar({ routeParam }: { routeParam?: string | null })
     new Date(today.getFullYear(), today.getMonth(), 1)
   );
   const {
-    prefs, plan, setPlan, reloadPlan, activities, compliance, trainingState, toggleBlocked, weekStart,
+    prefs, plan, setPlan, reloadPlan, activities, compliance, trainingState, toggleBlocked, setBlocked, weekStart,
     loading, loadError, prefsError, reload, confirmed, refreshDerived,
   } = useCalendarData(currentMonth);
   // The streak is computed from the plan and activities, so refetch when the plan changes.
@@ -92,7 +91,7 @@ export default function Calendar({ routeParam }: { routeParam?: string | null })
   };
 
   // Shift-click extends a range from the last plainly-clicked day (the anchor); a plain click
-  // moves the anchor and clears any range. The range feeds "Generate plan" for those days.
+  // moves the anchor and clears any range. RangePanel acts on those days.
   const activateDay = (date: string, extend: boolean) => {
     if (extend) {
       const anchor = rangeAnchor.current ?? selectedDate ?? date;
@@ -153,7 +152,6 @@ export default function Calendar({ routeParam }: { routeParam?: string | null })
   };
 
   const weeks = chunkWeeks(buildGrid(currentMonth, weekStart));
-  const rangeDays = range ? rangeLength(range) : 0;
   const selectedEntries = selectedDate ? plan[selectedDate] ?? [] : [];
 
   // First conflict per date (blocked-day / race-day) for the ⚠ badge on a day cell.
@@ -204,27 +202,15 @@ export default function Calendar({ routeParam }: { routeParam?: string | null })
       {(range || selectedDate) && (
         <aside className="fixed inset-y-0 right-0 z-30 w-full sm:w-96 lg:static lg:z-auto lg:w-80 lg:flex-shrink-0 border-l border-gray-800 bg-gray-900 overflow-y-auto shadow-2xl lg:shadow-none">
           {range && (
-            <div className="p-4 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-sm font-semibold text-gray-200">
-                    {rangeDays} day{rangeDays === 1 ? "" : "s"} selected
-                  </div>
-                  <div className="text-xs text-gray-500">{formatDate(range.start)} → {formatDate(range.end)}</div>
-                </div>
-                <button
-                  onClick={() => setRange(null)}
-                  aria-label="Clear selection"
-                  className="text-gray-500 hover:text-gray-300 text-xl leading-none"
-                >×</button>
-              </div>
-              <Button className="w-full" onClick={() => openGenerateModal(range)}>
-                Generate plan for selection
-              </Button>
-              <p className="text-xs text-gray-600">
-                Shift-click another day to adjust the range. Click a day or press Esc to clear it.
-              </p>
-            </div>
+            <RangePanel
+              range={range}
+              plan={plan}
+              blockedDays={prefs.blocked_days}
+              setBlocked={setBlocked}
+              reloadPlan={reloadPlan}
+              onGenerate={() => openGenerateModal(range)}
+              onClose={() => setRange(null)}
+            />
           )}
           {/* Hidden, not unmounted, while a range is showing: the panel owns the edit form, so
               unmounting it would throw away whatever the athlete had typed. */}
@@ -236,8 +222,10 @@ export default function Calendar({ routeParam }: { routeParam?: string | null })
               entries={selectedEntries}
               compliance={compliance}
               split={splitActivities(plan, activities, compliance, selectedDate)}
+              plan={plan}
               prefs={prefs}
               toggleBlocked={toggleBlocked}
+              setBlocked={setBlocked}
               reloadPlan={reloadPlan}
               editMode={editMode}
               setEditMode={setEditMode}
