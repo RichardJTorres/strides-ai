@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useUnits } from "../../UnitsContext";
 import { fetchJson, jsonBody } from "../../ui/api";
+import { withBlocked } from "./entryOps";
 import { buildGrid, groupByDate } from "./grid";
 import type { Activity, ComplianceById, ComplianceDay, Entry, Plan, Prefs, TrainingState, WeekStart } from "./types";
 
-/** Everything the calendar loads, plus the blocked-day mutation. */
+/** Everything the calendar loads, plus the blocked-day mutations. */
 export function useCalendarData(currentMonth: Date) {
   const units = useUnits();
   const [prefs, setPrefs] = useState<Prefs>({ blocked_days: [], races: [] });
@@ -120,17 +121,21 @@ export function useCalendarData(currentMonth: Date) {
       });
   }, [refreshDerived]);
 
-  const toggleBlocked = (date: string) => {
-    savePrefs({
-      ...prefs,
-      blocked_days: prefs.blocked_days.includes(date)
-        ? prefs.blocked_days.filter(d => d !== date)
-        : [...prefs.blocked_days, date],
-    });
-  };
+  // Read through a ref: a travel block saves its entries first, so by the time it blocks the days
+  // the `prefs` its click handler closed over may be out of date.
+  const latestPrefs = useRef(prefs);
+  latestPrefs.current = prefs;
+  const setBlocked = useCallback((dates: string[], blocked: boolean) => {
+    const current = latestPrefs.current;
+    const updated = { ...current, blocked_days: withBlocked(current.blocked_days, dates, blocked) };
+    latestPrefs.current = updated;
+    savePrefs(updated);
+  }, [savePrefs]);
+
+  const toggleBlocked = (date: string) => setBlocked([date], !prefs.blocked_days.includes(date));
 
   return {
-    prefs, plan, setPlan, reloadPlan, activities, compliance, trainingState, toggleBlocked, weekStart,
+    prefs, plan, setPlan, reloadPlan, activities, compliance, trainingState, toggleBlocked, setBlocked, weekStart,
     loading, loadError, prefsError, reload: () => setAttempt(n => n + 1), confirmed, refreshDerived,
   };
 }

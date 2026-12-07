@@ -298,3 +298,23 @@ def test_plan_table_shows_elevation_and_structure():
     )
     assert "450 m" in table
     assert "4×(4:00 @ 105%, 3:00 @ 55%)" in table
+
+
+def test_prompt_shows_travel_labels_and_not_workout_titles():
+    rows = [
+        {"date": "2026-09-30", "kind": "travel", "workout_type": "Travel", "title": "Japan"},
+        {"date": "2026-09-29", "kind": "workout", "workout_type": "Easy Run", "title": "Hidden"},
+    ]
+    prompt = build_plan_generation_prompt(
+        "running",
+        "",
+        [],
+        {"races": [], "blocked_days": []},
+        rows,
+        [],
+        "2026-10-01",
+        "2026-10-07",
+        "",
+    )
+    assert "label: Japan" in prompt
+    assert "Hidden" not in prompt

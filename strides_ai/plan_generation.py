@@ -6,7 +6,7 @@ import json
 import re
 from datetime import date as date_cls
 
-from .coach import build_training_log, race_line, units_section
+from .coach import build_training_log, entry_label_line, race_line, units_section
 from .coaching_principles import planning_principles
 from .dates import fmt_day
 from .db.models import PlanRow
@@ -120,6 +120,7 @@ def _plan_table(rows: list[dict], units: UnitSystem = DEFAULT_UNIT_SYSTEM) -> st
             f"{fmt_day(w['date']):14s} | {(w['workout_type'] or '')[:16]:16s} | "
             f"{dist:8s} | {elev:9s} | {dur:8s} | {w.get('intensity') or '—'}"
         )
+        line += entry_label_line(w)
         structure = structure_from_json(w.get("structure_json"))
         if structure:
             line += f"\n{'':10s}   structure: {render_text(structure)}"
