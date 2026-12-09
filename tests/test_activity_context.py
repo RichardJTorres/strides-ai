@@ -151,6 +151,18 @@ def test_user_notes_omitted_when_absent():
     assert "Athlete notes" not in card
 
 
+def test_rpe_included_when_present_and_omitted_when_absent():
+    card_without = build_activity_card(_base_run())
+    assert "RPE:" not in card_without
+
+    activity = _base_run()
+    activity["perceived_exertion"] = 7.0
+    assert "RPE: 7/10" in build_activity_card(activity)
+
+    activity["perceived_exertion"] = 7.5
+    assert "RPE: 7.5/10" in build_activity_card(activity)
+
+
 def test_deep_dive_report_included_verbatim():
     activity = _base_run()
     activity["deep_dive_report"] = "## Pacing\nEven effort throughout."

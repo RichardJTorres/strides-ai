@@ -20,6 +20,19 @@ def get_stored_ids(session: Session) -> set[int]:
     return set(session.execute(select(Activity.id)).scalars().all())
 
 
+def _upsert_update_set(stmt, values: dict[str, Any]) -> dict[str, Any]:
+    """Build ON CONFLICT UPDATE assignments, keeping user-entered RPE when a sync sends NULL."""
+    return {
+        k: (
+            sa.func.coalesce(stmt.excluded.perceived_exertion, Activity.perceived_exertion)
+            if k == "perceived_exertion"
+            else v
+        )
+        for k, v in values.items()
+        if k != "id"
+    }
+
+
 def upsert(session: Session, activity: dict[str, Any]) -> None:
     """Insert or replace an activity row derived from a Strava API response."""
     distance_m: float = activity.get("distance", 0)
@@ -58,7 +71,7 @@ def upsert(session: Session, activity: dict[str, Any]) -> None:
     stmt = sqlite_insert(Activity).values(**values)
     stmt = stmt.on_conflict_do_update(
         index_elements=["id"],
-        set_={k: v for k, v in values.items() if k != "id"},
+        set_=_upsert_update_set(stmt, values),
     )
     session.execute(stmt)
     session.commit()
@@ -92,7 +105,7 @@ def upsert_hevy(session: Session, activity: dict[str, Any]) -> None:
     stmt = sqlite_insert(Activity).values(**values)
     stmt = stmt.on_conflict_do_update(
         index_elements=["id"],
-        set_={k: v for k, v in values.items() if k != "id"},
+        set_=_upsert_update_set(stmt, values),
     )
     session.execute(stmt)
     session.commit()
@@ -143,7 +156,7 @@ def upsert_canonical(session: Session, activity) -> None:
     stmt = sqlite_insert(Activity).values(**values)
     stmt = stmt.on_conflict_do_update(
         index_elements=["id"],
-        set_={k: v for k, v in values.items() if k != "id"},
+        set_=_upsert_update_set(stmt, values),
     )
     session.execute(stmt)
     session.commit()

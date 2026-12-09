@@ -132,6 +132,9 @@ def build_activity_card(activity: dict, units: UnitSystem = DEFAULT_UNIT_SYSTEM)
     if metrics_line:
         lines.append(f"Computed metrics: {metrics_line}.")
 
+    if activity.get("perceived_exertion") is not None:
+        lines.append(f"RPE: {activity['perceived_exertion']:g}/10")
+
     if activity.get("user_notes"):
         lines.append(f"Athlete notes: {activity['user_notes']}")
 
