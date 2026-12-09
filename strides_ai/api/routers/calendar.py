@@ -536,7 +536,7 @@ def _apply_guardrails(
 
 
 @router.post("/calendar/generate-plan", response_model=GeneratePlanResponse)
-async def generate_plan(
+def generate_plan(
     body: GeneratePlanBody,
     request: Request,
     session: Session = Depends(get_session),
@@ -590,17 +590,14 @@ async def generate_plan(
         training_state_text,
     )
 
-    def _run_llm():
-        return backend.stateless_turn(
+    text = ""
+    try:
+        text = backend.stateless_turn(
             plan_generation_system_prompt(units, mode),
             prompt,
             on_token=lambda _: None,
             source="plan_generation",
         )
-
-    text = ""
-    try:
-        text = await asyncio.get_event_loop().run_in_executor(None, _run_llm)
         result = parse_plan_generation_response(text, body.start_date, body.end_date, units)
         result = _apply_guardrails(
             result, mode_rows, all_plan, prefs, mode, units, today, body.start_date, body.end_date
@@ -686,7 +683,7 @@ def route_preview(url: str):
 
 
 @router.post("/calendar/entries/{entry_id}/analyze-route")
-async def analyze_workout_route(
+def analyze_workout_route(
     entry_id: int,
     request: Request,
     force: bool = False,
@@ -731,13 +728,10 @@ async def analyze_workout_route(
         workout, route_detail, elevation_profile, profile_text, units
     )
 
-    def _run_llm():
-        return backend.stateless_turn(
+    try:
+        text = backend.stateless_turn(
             ROUTE_ANALYSIS_SYSTEM_PROMPT, prompt, on_token=lambda _: None, source="route_analysis"
         )
-
-    try:
-        text = await asyncio.get_event_loop().run_in_executor(None, _run_llm)
         analysis = parse_route_analysis_response(text)
     except json.JSONDecodeError as exc:
         raise HTTPException(status_code=502, detail=f"Failed to parse route analysis: {exc}")

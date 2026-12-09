@@ -89,7 +89,6 @@ def test_replace_removes_only_the_workouts_in_the_range_from_the_checked_plan(mo
 
 def test_generate_plan_reports_a_block_below_the_proven_level(tmp_db):
     """End to end through the endpoint: the note comes from the block's own durations."""
-    import asyncio
     import json as json_
     from datetime import date as date_
     from types import SimpleNamespace
@@ -123,13 +122,11 @@ def test_generate_plan_reports_a_block_below_the_proven_level(tmp_db):
     )
     request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(mode="running")))
     with Session(get_engine()) as session:
-        out = asyncio.run(
-            generate_plan(
-                body=body,
-                request=request,
-                session=session,
-                backend=_StubBackend(reply),
-                units=UnitSystem.METRIC,
-            )
+        out = generate_plan(
+            body=body,
+            request=request,
+            session=session,
+            backend=_StubBackend(reply),
+            units=UnitSystem.METRIC,
         )
     assert any(w.startswith("Planned weekly hours: 0.5, 0.5, 0.5.") for w in out["warnings"])

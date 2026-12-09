@@ -81,7 +81,6 @@ def test_cycling_datasets_identify_their_sport(tmp_db):
 
 # ── /charts/insights ─────────────────────────────────────────────────────────────
 
-import asyncio
 import json
 from datetime import date, timedelta
 
@@ -136,10 +135,8 @@ def _get(mode="running"):
 
 def _post(backend, mode="running", force=False):
     with Session(get_engine()) as session:
-        return asyncio.run(
-            generate_insights(
-                mode=mode, force=force, session=session, backend=backend, units=UnitSystem.METRIC
-            )
+        return generate_insights(
+            mode=mode, force=force, session=session, backend=backend, units=UnitSystem.METRIC
         )
 
 

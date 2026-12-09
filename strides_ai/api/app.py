@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 import sqlalchemy as sa
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -63,6 +64,9 @@ if _cors_origins:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+# Compresses JSON and the frontend bundle (several times smaller over a slow link). Starlette
+# never compresses text/event-stream, so chat streaming is unaffected.
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
 # Nothing under /api or /uploads is reached without a session.
 app.add_middleware(LoginMiddleware)
 # Added last, so it runs first: refuses state-changing requests started by another site, and

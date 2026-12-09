@@ -1,6 +1,5 @@
 """Tests for PATCH /api/activities/{id}/notes (notes + RPE), sync preservation, and deep-dive RPE."""
 
-import asyncio
 import json
 
 import pytest
@@ -19,7 +18,7 @@ from strides_ai.sources.hevy import HevySource
 def _patch(activity_id: int, payload: dict) -> None:
     body = NotesRequest.model_validate(payload)
     with Session(get_engine()) as session:
-        asyncio.run(save_notes(activity_id=activity_id, body=body, session=session))
+        save_notes(activity_id=activity_id, body=body, session=session)
 
 
 def _get(activity_id: int):

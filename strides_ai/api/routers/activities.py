@@ -25,9 +25,11 @@ def get_activities(
     else:
         rows = crud.get_all(session)
     # Measurements stay SI (the UI converts); only the prose summary is rendered server-side.
+    # The raw source payload (route polyline and all) is never read by the UI and was most of
+    # the response: megabytes on every page that lists activities.
     result = []
     for r in rows:
-        row = gate_efficiency(gate_decoupling(r.model_dump()))
+        row = gate_efficiency(gate_decoupling(r.model_dump(exclude={"raw_json"})))
         row["analysis_summary"] = render_analysis_summary(row, units)
         result.append(row)
     return result

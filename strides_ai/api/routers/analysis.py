@@ -1,6 +1,5 @@
 """Deep-dive analysis endpoint."""
 
-import asyncio
 import logging
 from datetime import date, datetime, timezone
 
@@ -39,7 +38,7 @@ class NotesRequest(BaseModel):
 
 
 @router.patch("/activities/{activity_id}/notes", status_code=204)
-async def save_notes(
+def save_notes(
     activity_id: int,
     body: NotesRequest,
     session: Session = Depends(get_session),
@@ -76,7 +75,7 @@ def _planned_context(activity, units: UnitSystem) -> str:
 
 
 @router.post("/activities/{activity_id}/deep-dive", response_model=DeepDiveResponse)
-async def deep_dive(
+def deep_dive(
     activity_id: int,
     request: Request,
     force: bool = False,
@@ -134,13 +133,10 @@ async def deep_dive(
     if planned:
         system_prompt += f"\n\n{planned}"
 
-    def _run_llm():
-        return backend.stateless_turn(
+    try:
+        report = backend.stateless_turn(
             system_prompt, user_content, on_token=lambda _: None, source="deep_dive"
         )
-
-    try:
-        report = await asyncio.get_event_loop().run_in_executor(None, _run_llm)
     except Exception as exc:
         log.error("LLM deep dive failed for activity %s: %s", activity_id, exc)
         raise HTTPException(status_code=500, detail="LLM analysis failed")

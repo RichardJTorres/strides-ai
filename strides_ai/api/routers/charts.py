@@ -1,6 +1,5 @@
 """Charts routes."""
 
-import asyncio
 import json
 from datetime import date, datetime, timezone
 
@@ -132,7 +131,7 @@ def get_insights(
 
 
 @router.post("/charts/insights")
-async def generate_insights(
+def generate_insights(
     mode: str = "running",
     force: bool = False,
     session: Session = Depends(get_session),
@@ -149,13 +148,10 @@ async def generate_insights(
 
     prompt = build_insights_prompt(digest, units)
 
-    def _run_llm() -> str:
-        return backend.stateless_turn(
+    try:
+        text = backend.stateless_turn(
             INSIGHTS_SYSTEM_PROMPT, prompt, lambda _: None, source="insights"
         )
-
-    try:
-        text = await asyncio.get_event_loop().run_in_executor(None, _run_llm)
         report = parse_insights_response(text, digest)
     except json.JSONDecodeError as exc:
         raise HTTPException(status_code=502, detail=f"Model returned invalid JSON: {exc}")
