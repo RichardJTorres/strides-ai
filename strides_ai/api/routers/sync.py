@@ -48,10 +48,10 @@ def strava_sync(request: Request, full: bool = False):
 @router.post("/strava/reanalyze")
 def strava_reanalyze(request: Request, restart: bool = False):
     """Recompute activity metrics; ``restart`` requeues every analysed activity first."""
-    if not strava_source.is_configured():
-        raise HTTPException(status_code=503, detail="Strava is not configured")
     try:
         result = strava_source.reanalyze(restart=restart)
+    except ConfigurationError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
     except AuthError as exc:
         # Activities already queued stay pending; "Continue" picks them up once auth works.
         raise HTTPException(

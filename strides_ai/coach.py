@@ -390,7 +390,13 @@ def _progress_section(
     use, so the lifting coach only hears about new lifting records."""
     from .progress import build_progress
 
-    progress = build_progress(db.get_training_plan(), activities, datetime.now().date(), units)
+    progress = build_progress(
+        db.get_training_plan(),
+        activities,
+        datetime.now().date(),
+        units,
+        best_efforts_by_activity=db.get_all_best_efforts(),
+    )
     streak, week = progress.streak, progress.streak.this_week
     lifting = mode == "lifting"
     fresh = [r for r in progress.records if r.is_new and (r.sport == "lift" or not lifting)]

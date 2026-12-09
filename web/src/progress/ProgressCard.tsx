@@ -84,8 +84,8 @@ export default function ProgressCard({ mode }: { mode: string }) {
       <section className="bg-gray-900 rounded-lg border border-gray-800 p-5">
         <h3 className="text-gray-100 font-semibold">Personal records</h3>
         <p className="text-gray-500 text-xs mt-0.5">
-          Bests from whole activities and completed weeks. A sport gets records after 6 activities
-          and 4 weeks of history.
+          Bests from whole activities, completed weeks, and cached streams (running pace PRs). A
+          sport gets records after 6 activities and 4 weeks of history.
         </p>
         {sports.map((sport) => {
           const records = data.records.filter((r) => r.sport === sport);

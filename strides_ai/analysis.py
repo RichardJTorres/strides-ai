@@ -2,6 +2,7 @@
 
 import logging
 import statistics
+from typing import Callable
 
 import httpx
 
@@ -27,7 +28,7 @@ from .units import (
 log = logging.getLogger(__name__)
 
 STRAVA_STREAMS_URL = "https://www.strava.com/api/v3/activities/{id}/streams"
-STREAM_KEYS = "time,heartrate,velocity_smooth,cadence,altitude,watts"
+STREAM_KEYS = "time,distance,heartrate,velocity_smooth,cadence,altitude,watts"
 
 # Thresholds are stored in SI. They were originally tuned in imperial, so each is written as
 # the conversion of that original number to keep behavior identical. (HIGH_CLIMB_M_PER_KM lives
@@ -505,10 +506,20 @@ def _fetch_streams(activity_id: int, access_token: str) -> tuple[dict | None, st
     return ({}, "skipped") if not streams else (streams, "ok")
 
 
-def _process_streams(activity: dict, streams: dict, max_hr: int = 190) -> str:
+def _process_streams(
+    activity: dict,
+    streams: dict,
+    max_hr: int = 190,
+    *,
+    persist_streams: bool = True,
+) -> str:
     """
     Compute metrics from already-fetched streams and persist to the DB.
     No HTTP calls — safe to call sequentially while streams were fetched in parallel.
+
+    When ``persist_streams`` is True (freshly fetched from Strava), the raw streams are
+    compressed and cached in ``activity_streams`` before metric computation so future
+    reanalysis, Deep Dives, and charts need no Strava API calls.
 
     Returns 'done', 'skipped', or 'error'.
     """
@@ -523,6 +534,12 @@ def _process_streams(activity: dict, streams: dict, max_hr: int = 190) -> str:
             },
         )
         return "skipped"
+
+    if persist_streams:
+        try:
+            db.save_activity_streams(activity_id, streams)
+        except Exception as exc:
+            log.warning("failed to cache streams for activity %s: %s", activity_id, exc)
 
     try:
         # Sync hands us the raw Strava payload (distance, total_elevation_gain); metrics read the
@@ -555,10 +572,19 @@ def _process_streams(activity: dict, streams: dict, max_hr: int = 190) -> str:
 
 
 def analyze_activity(
-    activity: dict, access_token: str, max_hr: int = 190, renormalize: bool = True
+    activity: dict,
+    access_token: str | Callable[[], str] | None,
+    max_hr: int = 190,
+    renormalize: bool = True,
+    *,
+    use_cache: bool = True,
 ) -> str:
     """
-    Fetch streams, compute metrics, generate summary, and persist to the DB.
+    Compute metrics, generate summary, and persist to the DB.
+
+    Reads locally cached streams from ``activity_streams`` first when ``use_cache`` is True,
+    avoiding Strava API calls on reanalysis. On a cache miss, fetches from Strava (resolving
+    ``access_token`` lazily when a callable is given) and caches the streams for future use.
 
     Pass renormalize=False when calling in a batch — the caller is responsible
     for calling db.renormalize_effort_efficiency() once after the batch completes.
@@ -570,16 +596,25 @@ def analyze_activity(
         'error'   — unexpected failure
     """
     activity_id = activity["id"]
-    streams, fetch_status = _fetch_streams(activity_id, access_token)
+    cached = db.get_activity_streams(activity_id) if use_cache else None
 
-    if fetch_status == "pending":
-        db.save_analysis(activity_id, {"analysis_status": "pending"})
-        return "pending"
-    if fetch_status == "error":
-        db.save_analysis(activity_id, {"analysis_status": "error"})
-        return "error"
+    if cached is not None:
+        status = _process_streams(activity, cached, max_hr=max_hr, persist_streams=False)
+    else:
+        token = access_token() if callable(access_token) else access_token
+        if not token:
+            raise StravaAuthError("Strava access token required to fetch uncached activity streams")
+        streams, fetch_status = _fetch_streams(activity_id, token)
 
-    status = _process_streams(activity, streams, max_hr=max_hr)
+        if fetch_status == "pending":
+            db.save_analysis(activity_id, {"analysis_status": "pending"})
+            return "pending"
+        if fetch_status == "error":
+            db.save_analysis(activity_id, {"analysis_status": "error"})
+            return "error"
+
+        status = _process_streams(activity, streams, max_hr=max_hr, persist_streams=True)
+
     if renormalize and status == "done":
         db.renormalize_effort_efficiency()
     return status
@@ -694,6 +729,10 @@ def condense_streams_for_deep_dive(
         lines.append(f"{elapsed:>8} | {pace_str:>9} | {hr_str:>5} | {cad_str:>5} | {alt_str:>7}")
 
     text = "\n".join(lines)
+
+    rpe = activity.get("perceived_exertion")
+    if rpe is not None:
+        text += f"\n\nPerceived exertion (RPE): {rpe:g}/10"
 
     notes = activity.get("user_notes", "")
     if notes and notes.strip():
@@ -833,6 +872,10 @@ def build_precomputed_brief(
         f"- Cadence: {cad_str}",
         f"- Elevation: {elev_str}",
     ]
+
+    rpe = activity.get("perceived_exertion")
+    if rpe is not None:
+        lines += ["", f"Perceived exertion (RPE): {rpe:g}/10"]
 
     notes = activity.get("user_notes", "")
     if notes and notes.strip():
