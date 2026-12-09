@@ -559,8 +559,8 @@ export default function Settings({ mode, setMode, theme, onProviderChanged }: Pr
             </div>
             <p className="text-xs text-gray-600 mt-5 mb-3">
               Recomputes the metrics of every activity, for example after you change your max heart
-              rate (it sets the HR zones). Strava limits how many activities can be fetched every 15
-              minutes, so a long history may take several runs.
+              rate (it sets the HR zones). Activities with locally cached streams reanalyse offline
+              immediately; only older uncached activities fetch from Strava.
             </p>
             <div className="flex flex-wrap items-center gap-4">
               <Button variant="secondary" onClick={() => handleReanalyze(true)} loading={reanalyzeState === "running"}>

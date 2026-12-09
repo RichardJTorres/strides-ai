@@ -4,6 +4,7 @@ import logging
 from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
@@ -105,7 +106,9 @@ def deep_dive(
     source = get_source_for_activity(activity)
 
     try:
-        system_prompt, user_content = source.build_deep_dive_content(activity, backend, units)
+        system_prompt, user_content = await run_in_threadpool(
+            source.build_deep_dive_content, activity, backend, units
+        )
     except ConfigurationError as exc:
         raise HTTPException(status_code=500, detail=str(exc))
     except AuthError as exc:

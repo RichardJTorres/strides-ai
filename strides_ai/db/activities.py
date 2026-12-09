@@ -195,14 +195,15 @@ def update_analysis(session: Session, activity_id: int, metrics: dict) -> None:
 
 
 def get_pending_analysis(session: Session, limit: int = 10) -> list[Activity]:
-    """Return up to *limit* activities where analysis_status is 'pending' or NULL."""
+    """Return up to *limit* Strava activities where analysis_status is 'pending' or NULL."""
     stmt = (
         select(Activity)
         .where(
             sa.or_(
                 Activity.analysis_status == "pending",
                 Activity.analysis_status.is_(None),
-            )
+            ),
+            sa.or_(Activity.source.is_(None), Activity.source != "hevy"),
         )
         .order_by(Activity.date.desc())
         .limit(limit)
@@ -229,9 +230,10 @@ def mark_for_reanalysis(session: Session) -> int:
 
 
 def count_pending_analysis(session: Session) -> int:
-    """How many activities are waiting for analysis (the same rows get_pending_analysis returns)."""
+    """How many Strava activities are waiting for analysis (same rows as get_pending_analysis)."""
     stmt = select(sa.func.count()).where(
-        sa.or_(Activity.analysis_status == "pending", Activity.analysis_status.is_(None))
+        sa.or_(Activity.analysis_status == "pending", Activity.analysis_status.is_(None)),
+        sa.or_(Activity.source.is_(None), Activity.source != "hevy"),
     )
     return session.execute(stmt).scalar_one()
 

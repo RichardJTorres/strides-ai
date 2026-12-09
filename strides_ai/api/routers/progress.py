@@ -9,6 +9,7 @@ from sqlmodel import Session
 
 from ...db import activities as crud
 from ...db import calendar as calendar_crud
+from ...db import streams as streams_crud
 from ...db.engine import get_session
 from ...progress import (
     DEFAULT_PROGRESSION_MONTHS,
@@ -32,7 +33,8 @@ def progress(
     is shared across modes, and each record names its sport so the UI can filter."""
     plan_rows = calendar_crud.get_plan_rows(session)
     activity_rows = [a.model_dump() for a in crud.get_all(session)]
-    return build_progress(plan_rows, activity_rows, date.today(), units)
+    best_efforts = streams_crud.get_all_best_efforts(session)
+    return build_progress(plan_rows, activity_rows, date.today(), units, best_efforts)
 
 
 @router.get("/progress/months", response_model=Progression)
