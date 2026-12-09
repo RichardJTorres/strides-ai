@@ -80,7 +80,7 @@ export function filterByDate<T>(
  * re-derives them, it only slices which points are shown.
  */
 // Include a week when any day overlaps the selected range. Weekly totals remain whole-week totals.
-function filterWeeks<T extends { week: string }>(items: T[], since: string | null, until: string | null): T[] {
+export function filterWeeks<T extends { week: string }>(items: T[], since: string | null, until: string | null): T[] {
   return items.filter((item) => {
     const end = new Date(`${item.week}T12:00:00`);
     end.setDate(end.getDate() + 6);
