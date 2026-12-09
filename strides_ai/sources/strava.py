@@ -1,5 +1,6 @@
 """Strava data source — cardio activities (runs, rides, etc.)."""
 
+from .. import db
 from ..analysis import (
     RateLimitError,
     StravaAuthError,
@@ -25,9 +26,8 @@ class StravaSource:
         s = get_settings()
         return bool(s.strava_client_id and s.strava_client_secret)
 
-    def build_deep_dive_content(
-        self, activity, backend, units: UnitSystem = DEFAULT_UNIT_SYSTEM
-    ) -> tuple[str, str]:
+    def fetch_and_cache_streams(self, activity_id: int) -> dict[str, list]:
+        """Fetch streams from Strava and persist them locally if non-empty."""
         settings = get_settings()
         if not settings.strava_client_id or not settings.strava_client_secret:
             raise ConfigurationError("Strava credentials not configured")
@@ -40,11 +40,24 @@ class StravaSource:
             raise AuthError(f"Could not get Strava token: {exc}") from exc
 
         try:
-            streams = fetch_activity_streams(activity.id, access_token)
+            streams = fetch_activity_streams(activity_id, access_token)
         except RateLimitError:
             raise
+        except StravaAuthError as exc:
+            raise AuthError(str(exc)) from exc
         except Exception as exc:
             raise RuntimeError(f"Failed to fetch stream data from Strava: {exc}") from exc
+
+        if streams:
+            db.save_activity_streams(activity_id, streams)
+        return streams
+
+    def build_deep_dive_content(
+        self, activity, backend, units: UnitSystem = DEFAULT_UNIT_SYSTEM
+    ) -> tuple[str, str]:
+        streams = db.get_activity_streams(activity.id)
+        if streams is None:
+            streams = self.fetch_and_cache_streams(activity.id)
 
         if not streams:
             raise NoDataError(
@@ -75,17 +88,22 @@ class StravaSource:
         return sync_activities(access_token, full=full)
 
     def reanalyze(self, restart: bool) -> dict:
-        settings = get_settings()
-        if not settings.strava_client_id or not settings.strava_client_secret:
-            raise ConfigurationError("Strava credentials not configured")
+        token_cache: list[str] = []
+
+        def lazy_token() -> str:
+            if token_cache:
+                return token_cache[0]
+            settings = get_settings()
+            if not settings.strava_client_id or not settings.strava_client_secret:
+                raise ConfigurationError("Strava credentials not configured")
+            try:
+                tok = get_access_token(settings.strava_client_id, settings.strava_client_secret)
+            except Exception as exc:
+                raise AuthError(f"Could not get Strava token: {exc}") from exc
+            token_cache.append(tok)
+            return tok
 
         try:
-            access_token = get_access_token(
-                settings.strava_client_id, settings.strava_client_secret
-            )
-        except Exception as exc:
-            raise AuthError(f"Could not get Strava token: {exc}") from exc
-        try:
-            return reanalyze_activities(access_token, restart=restart)
+            return reanalyze_activities(lazy_token, restart=restart)
         except StravaAuthError as exc:
             raise AuthError(str(exc)) from exc

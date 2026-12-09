@@ -17,8 +17,8 @@ Records (per sport)
   A sport has records only once it has MIN_ACTIVITIES qualifying activities and the earliest is
   at least RECORD_MIN_HISTORY_DAYS old, so the first few activities are not all "records".
   Ties go to the earliest date, then the lowest id, so repeating a best is never a new record.
-  Week records only consider completed weeks. No pace records: Strava best efforts are not
-  fetched, and a whole-activity average would overstate or understate a true best effort.
+  Week records only consider completed weeks. Running pace/time PRs (1K, 1 mi, 5K, 10K, half
+  marathon) are computed locally from cached activity streams when available.
 """
 
 from collections import defaultdict
@@ -32,6 +32,7 @@ from .analytics.aggregation import monday_of
 from .charts_lifting import _iter_working_sets, compute_one_rm_progression
 from .compliance import ComplianceStatus, DayCompliance, compliance_for_range
 from .hevy_analysis import estimate_1rm
+from .streams import BEST_EFFORT_DISTANCES
 from .units import Quantity, UnitSystem, format_value
 
 MAX_MISSES = 1  # scored plan days a week may miss and still count
@@ -58,7 +59,7 @@ class Record(BaseModel):
     id: str  # "run.longest", "lift.e1rm:Bench Press"
     sport: Literal["run", "ride", "lift"]
     label: str
-    value: float  # SI: meters or kilograms
+    value: float  # SI: meters, kilograms, or seconds
     formatted: str  # in the athlete's units
     date: str  # the activity's date; the week's Monday for week records
     activity_id: Optional[int]  # None for week records
@@ -174,9 +175,23 @@ def _positive(value) -> Optional[float]:
         return None
 
 
-def _best(entries: list[_Entry]) -> Optional[_Entry]:
-    """Highest value; ties to the earliest date, then the lowest id."""
-    return min(entries, key=lambda e: (-e[2], e[0], e[1] or 0)) if entries else None
+def _best(entries: list[_Entry], *, lower_is_better: bool = False) -> Optional[_Entry]:
+    """Best value (highest, or lowest when `lower_is_better`); ties to earliest date, lowest id."""
+    if not entries:
+        return None
+    if lower_is_better:
+        return min(entries, key=lambda e: (e[2], e[0], e[1] or 0))
+    return min(entries, key=lambda e: (-e[2], e[0], e[1] or 0))
+
+
+def _format_effort_time(seconds: float, distance_m: float, units: UnitSystem) -> str:
+    """Format a best-effort time and implied pace, e.g. `19:42 (3:56/km)` or `1:28:15 (6:44/mi)`."""
+    total_s = max(1, int(round(seconds)))
+    h, rem = divmod(total_s, 3600)
+    m, s = divmod(rem, 60)
+    clock = f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+    pace = format_value(total_s / (distance_m / 1000.0), Quantity.PACE, units)
+    return f"{clock} ({pace})"
 
 
 def _record(
@@ -187,12 +202,13 @@ def _record(
     fmt: Callable[[float], str],
     today: date,
     week: bool = False,
+    lower_is_better: bool = False,
 ) -> Optional[Record]:
-    top = _best(entries)
+    top = _best(entries, lower_is_better=lower_is_better)
     if top is None:
         return None
     when, activity_id, value = top
-    prev = _best([e for e in entries if e[0] < when])
+    prev = _best([e for e in entries if e[0] < when], lower_is_better=lower_is_better)
     # A week is "new" for RECORD_FRESH_DAYS after it ends (its Sunday), not after its Monday.
     achieved = when + timedelta(days=6) if week else when
     return Record(
@@ -227,19 +243,34 @@ def _weekly(entries: list[_Entry], today: date) -> list[_Entry]:
 
 
 def _cardio_records(
-    rows: list[dict], sport: str, noun: str, types: frozenset, units: UnitSystem, today: date
+    rows: list[dict],
+    sport: str,
+    noun: str,
+    types: frozenset,
+    units: UnitSystem,
+    today: date,
+    best_efforts_by_activity: Optional[dict[int, dict[str, float]]] = None,
 ) -> list[Record]:
     distance: list[_Entry] = []
     climb: list[_Entry] = []
+    efforts_by_key: dict[str, list[_Entry]] = defaultdict(list)
     for row in rows:
         when = _parse_date(row)
         metres = _positive(row.get("distance_m"))
         if when is None or row.get("sport_type") not in types or metres is None:
             continue
-        distance.append((when, row["id"], metres))
+        act_id = row["id"]
+        distance.append((when, act_id, metres))
         gain = _positive(row.get("elevation_gain_m"))
         if gain is not None:
-            climb.append((when, row["id"], gain))
+            climb.append((when, act_id, gain))
+        if sport == "run" and best_efforts_by_activity:
+            act_efforts = best_efforts_by_activity.get(act_id)
+            if act_efforts:
+                for key, _dist_m, _label in BEST_EFFORT_DISTANCES:
+                    val = _positive(act_efforts.get(key))
+                    if val is not None:
+                        efforts_by_key[key].append((when, act_id, val))
     if not _eligible([e[0] for e in distance], today):
         return []
 
@@ -249,10 +280,17 @@ def _cardio_records(
     def elev(v: float) -> str:
         return format_value(v, Quantity.ELEVATION, units, decimals=0)
 
-    specs = [
-        (f"{sport}.longest", f"Longest {noun}", distance, dist, False),
-        (f"{sport}.most_climb", f"Most climbing in a {noun}", climb, elev, False),
-        (f"{sport}.biggest_week", f"Biggest {noun} week", _weekly(distance, today), dist, True),
+    specs: list[tuple[str, str, list[_Entry], Callable[[float], str], bool, bool]] = [
+        (f"{sport}.longest", f"Longest {noun}", distance, dist, False, False),
+        (f"{sport}.most_climb", f"Most climbing in a {noun}", climb, elev, False, False),
+        (
+            f"{sport}.biggest_week",
+            f"Biggest {noun} week",
+            _weekly(distance, today),
+            dist,
+            True,
+            False,
+        ),
     ]
     if sport == "ride":
         specs.append(
@@ -262,9 +300,27 @@ def _cardio_records(
                 _weekly(climb, today),
                 elev,
                 True,
+                False,
             )
         )
-    records = [_record(i, sport, label, e, fmt, today, week) for i, label, e, fmt, week in specs]
+    if sport == "run":
+        for key, dist_m, label in BEST_EFFORT_DISTANCES:
+            entries = efforts_by_key.get(key)
+            if entries:
+                specs.append(
+                    (
+                        f"run.best_{key}",
+                        label,
+                        entries,
+                        lambda v, d=dist_m: _format_effort_time(v, d, units),
+                        False,
+                        True,
+                    )
+                )
+    records = [
+        _record(i, sport, label, e, fmt, today, week, lower_is_better=minimize)
+        for i, label, e, fmt, week, minimize in specs
+    ]
     return [r for r in records if r is not None]
 
 
@@ -418,10 +474,23 @@ def monthly_progression(rows: list[dict], sport: str, months: int, today: date) 
     )
 
 
-def build_records(rows: list[dict], units: UnitSystem, today: date) -> list[Record]:
+def build_records(
+    rows: list[dict],
+    units: UnitSystem,
+    today: date,
+    best_efforts_by_activity: Optional[dict[int, dict[str, float]]] = None,
+) -> list[Record]:
     """Records for every sport that has enough history: runs, then rides, then lifts."""
     return (
-        _cardio_records(rows, "run", "run", RUN_TYPES, units, today)
+        _cardio_records(
+            rows,
+            "run",
+            "run",
+            RUN_TYPES,
+            units,
+            today,
+            best_efforts_by_activity=best_efforts_by_activity,
+        )
         + _cardio_records(rows, "ride", "ride", CYCLE_TYPES, units, today)
         + _lift_records(rows, units, today)
     )
@@ -431,7 +500,11 @@ def build_records(rows: list[dict], units: UnitSystem, today: date) -> list[Reco
 
 
 def build_progress(
-    plan_rows: list[dict], activity_rows: list[dict], today: date, units: UnitSystem
+    plan_rows: list[dict],
+    activity_rows: list[dict],
+    today: date,
+    units: UnitSystem,
+    best_efforts_by_activity: Optional[dict[int, dict[str, float]]] = None,
 ) -> ProgressPayload:
     """`activity_rows` must be ALL activities (see compliance.compliance_for_range)."""
     units = UnitSystem.parse(units)
@@ -447,5 +520,7 @@ def build_progress(
         streak=Streak(
             weeks=current, best_weeks=best, max_misses=MAX_MISSES, this_week=this_week(week_days)
         ),
-        records=build_records(activity_rows, units, today),
+        records=build_records(
+            activity_rows, units, today, best_efforts_by_activity=best_efforts_by_activity
+        ),
     )

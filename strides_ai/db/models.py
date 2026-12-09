@@ -101,6 +101,26 @@ class Activity(MeasuredModel, SQLModel, table=True):
     total_sets: Optional[int] = None
 
 
+class ActivityStream(SQLModel, table=True):
+    """Compressed per-activity Strava time-series streams cached locally."""
+
+    __tablename__ = "activity_streams"
+
+    activity_id: int = Field(
+        sa_column=Column(
+            sa.Integer, sa.ForeignKey("activities.id", ondelete="CASCADE"), primary_key=True
+        )
+    )
+    streams_zlib: bytes = Field(sa_column=Column(sa.LargeBinary, nullable=False))
+    stream_keys: str = Field(sa_column=Column(sa.Text, nullable=False))
+    sample_count: int = Field(default=0)
+    best_efforts_json: Optional[str] = Field(default=None, sa_column=Column(sa.Text, nullable=True))
+    fetched_at: Optional[str] = Field(
+        default=None,
+        sa_column=Column(sa.Text, server_default=sa.text("datetime('now')")),
+    )
+
+
 class Conversation(SQLModel, table=True):
     __tablename__ = "conversations"
 

@@ -11,6 +11,7 @@ calling the domain modules directly (e.g. `from strides_ai.db import activities`
 from .engine import DB_PATH, get_engine, get_session, init_db, reset_engine
 from .models import (
     Activity,
+    ActivityStream,
     CalendarPref,
     ChatTurn,
     Conversation,
@@ -34,6 +35,7 @@ from . import exercise_templates as _tmpl
 from . import memories as _mem
 from . import profiles as _prof
 from . import settings as _sett
+from . import streams as _streams
 
 # Keep _get_engine / _reset_engine aliases so any internal code that used the
 # private names doesn't break.
@@ -49,6 +51,7 @@ __all__ = [
     "reset_engine",
     # models
     "Activity",
+    "ActivityStream",
     "CalendarPref",
     "ChatTurn",
     "Conversation",
@@ -75,6 +78,10 @@ __all__ = [
     "get_activities_for_mode",
     "get_activity",
     "save_analysis",
+    "save_activity_streams",
+    "get_activity_streams",
+    "get_cached_stream_ids",
+    "get_all_best_efforts",
     "get_activities_pending_analysis",
     "renormalize_effort_efficiency",
     "get_profile_fields",
@@ -179,6 +186,26 @@ def get_activity(activity_id: int) -> dict | None:
 def save_analysis(activity_id: int, metrics: dict) -> None:
     with _session() as s:
         _act.update_analysis(s, activity_id, metrics)
+
+
+def save_activity_streams(activity_id: int, streams: dict[str, list]) -> None:
+    with _session() as s:
+        _streams.upsert(s, activity_id, streams)
+
+
+def get_activity_streams(activity_id: int) -> dict[str, list] | None:
+    with _session() as s:
+        return _streams.get(s, activity_id)
+
+
+def get_cached_stream_ids() -> set[int]:
+    with _session() as s:
+        return _streams.get_cached_ids(s)
+
+
+def get_all_best_efforts() -> dict[int, dict[str, float]]:
+    with _session() as s:
+        return _streams.get_all_best_efforts(s)
 
 
 def get_activities_pending_analysis(limit: int = 10) -> list[dict]:

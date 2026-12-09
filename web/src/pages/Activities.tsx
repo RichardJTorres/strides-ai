@@ -1,7 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Mode, ThemeConfig } from "../App";
+
+const ActivityStreamsChart = lazy(() => import("./ActivityStreamsChart"));
 import { formatSyncFreshness } from "./syncFreshness";
 import { handOffActivity } from "./chatActivityHandoff";
 import { hrefFor, navigate } from "../nav";
@@ -989,6 +991,22 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
                   <p className="text-xs text-gray-500 mb-1">Analysis Summary</p>
                   <p className="text-sm text-gray-200 leading-relaxed">{selectedActivity.analysis_summary}</p>
                 </div>
+              )}
+
+              {/* Activity streams chart — cardio activities */}
+              {!isLiftingActivity && (
+                <Suspense
+                  fallback={
+                    <div className="rounded-lg border border-gray-800 bg-gray-900/50 px-4 py-6 text-center text-xs text-gray-500">
+                      Loading stream chart…
+                    </div>
+                  }
+                >
+                  <ActivityStreamsChart
+                    activityId={selectedActivity.id}
+                    analysisStatus={selectedActivity.analysis_status}
+                  />
+                </Suspense>
               )}
 
               {/* Cardio metrics grid — running/cycling only */}

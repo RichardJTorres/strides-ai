@@ -3,7 +3,7 @@
 import json
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Generator
+from typing import Callable, Generator
 
 import httpx
 
@@ -156,22 +156,29 @@ def sync_activities(access_token: str, full: bool = False) -> int:
     return count
 
 
-def analyze_pending(access_token: str, max_hr: int, limit: int | None) -> tuple[int, bool]:
-    """Analyse pending activities, newest first, until *limit* are done or Strava rate-limits.
+def analyze_pending(
+    access_token: str | Callable[[], str] | None, max_hr: int, limit: int | None
+) -> tuple[int, bool]:
+    """Analyse pending activities, newest first, until *limit* remote fetches are done or Strava
+    rate-limits.
 
-    ``limit=None`` keeps going until none are pending. Returns (newly analysed, rate_limited).
-    The caller renormalizes the efficiency scores afterwards.
+    Activities whose streams are already cached locally cost zero Strava API calls and do not
+    consume ``limit``. ``limit=None`` keeps going until none are pending. Returns
+    (newly analysed, rate_limited). The caller renormalizes the efficiency scores afterwards.
     """
+    cached_ids = db.get_cached_stream_ids()
     analyzed = 0
-    attempted = 0
-    while limit is None or attempted < limit:
-        batch = db.get_activities_pending_analysis(
-            limit=50 if limit is None else min(50, limit - attempted)
-        )
+    remote_attempted = 0
+    while limit is None or remote_attempted < limit:
+        batch = db.get_activities_pending_analysis(limit=50)
         if not batch:
             return analyzed, False
         for act in batch:
-            attempted += 1
+            is_cached = act["id"] in cached_ids
+            if limit is not None and not is_cached and remote_attempted >= limit:
+                return analyzed, False
+            if not is_cached:
+                remote_attempted += 1
             # Every outcome but "pending" (rate limited) moves the row out of the queue, so the
             # loop always ends.
             status = analyze_activity(act, access_token, max_hr=max_hr, renormalize=False)
@@ -183,12 +190,12 @@ def analyze_pending(access_token: str, max_hr: int, limit: int | None) -> tuple[
     return analyzed, False
 
 
-def reanalyze(access_token: str, restart: bool) -> dict:
+def reanalyze(access_token: str | Callable[[], str] | None, restart: bool) -> dict:
     """Recompute Strava activities' metrics (e.g. after max HR changed).
 
     ``restart`` queues every analysed activity first; without it only what is already pending is
-    worked on. Either way it analyses as many as Strava's rate limit allows now, and whatever is
-    left stays pending for the next call (or, ten at a time, the next syncs).
+    worked on. Activities with locally cached streams are recomputed offline immediately; only
+    uncached activities hit Strava, up to its rate limit.
     """
     queued = db.mark_for_reanalysis() if restart else 0
     analyzed, rate_limited = analyze_pending(access_token, db.get_max_hr(), limit=None)
