@@ -5,7 +5,7 @@ import logging
 from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlmodel import Session
 
 from ...activity_context import planned_workout_block
@@ -34,7 +34,8 @@ class DeepDiveResponse(BaseModel):
 
 
 class NotesRequest(BaseModel):
-    notes: str
+    notes: str | None = None
+    perceived_exertion: float | None = Field(default=None, ge=1, le=10, allow_inf_nan=False)
 
 
 @router.patch("/activities/{activity_id}/notes", status_code=204)
@@ -43,10 +44,16 @@ async def save_notes(
     body: NotesRequest,
     session: Session = Depends(get_session),
 ) -> None:
-    """Persist user-authored notes for an activity."""
+    """Persist user-authored notes and/or RPE (1–10) for an activity."""
     if crud.get(session, activity_id) is None:
         raise HTTPException(status_code=404, detail="Activity not found")
-    crud.update_analysis(session, activity_id, {"user_notes": body.notes})
+    updates: dict = {}
+    if "notes" in body.model_fields_set:
+        updates["user_notes"] = body.notes
+    if "perceived_exertion" in body.model_fields_set:
+        updates["perceived_exertion"] = body.perceived_exertion
+    if updates:
+        crud.update_analysis(session, activity_id, updates)
 
 
 def _planned_context(activity, units: UnitSystem) -> str:
