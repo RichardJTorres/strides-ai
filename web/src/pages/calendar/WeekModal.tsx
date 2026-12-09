@@ -109,6 +109,7 @@ export default function WeekModal({ weekStart, plan, activities, compliance, onC
                                 className={`inline-block text-xs px-1.5 py-0.5 rounded border ${WORKOUT_COLORS[entry.workout_type] ?? FALLBACK_WORKOUT_COLOR}`}
                               >
                                 {entry.kind === "race" && "🏁 "}
+                                {entry.kind === "event" && "★ "}
                                 {label}
                                 {matched
                                   ? ` · ✓ ${units.fmt(matched.distance_m ?? 0, "distance", { decimals: 1 })}${entry.distance_km ? ` / ${fmtKm(entry.distance_km)}` : ""}`

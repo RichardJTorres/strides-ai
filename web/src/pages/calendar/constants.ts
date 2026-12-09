@@ -25,9 +25,10 @@ export const NO_DISTANCE_WORKOUT_TYPES = new Set(["Strength", "Yoga"]);
 // Structured workouts are cycling-only; the server enforces it.
 export const keepsStructure = (workoutType: string) => WORKOUT_TYPE_GROUPS[1].types.includes(workoutType);
 
-export const ENTRY_KINDS: { kind: "workout" | "race" | "rest" | "travel" | "other"; label: string }[] = [
+export const ENTRY_KINDS: { kind: "workout" | "race" | "event" | "rest" | "travel" | "other"; label: string }[] = [
   { kind: "workout", label: "Workout" },
   { kind: "race", label: "Race" },
+  { kind: "event", label: "Event" },
   { kind: "rest", label: "Rest day" },
   { kind: "travel", label: "Travel" },
   { kind: "other", label: "Other" },
@@ -65,6 +66,9 @@ export const WORKOUT_COLORS: Record<string, string> = {
   "Cycling Race":   "bg-amber-500/20 text-amber-300 border-amber-500/30",
   "Intervals":      "bg-red-500/20 text-red-300 border-red-500/30",
   "Race":           "bg-amber-500/20 text-amber-300 border-amber-500/30",
+  "Running Event":  "bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/30",
+  "Cycling Event":  "bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/30",
+  "Event":          "bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/30",
   "Cross-Training": "bg-blue-500/20 text-blue-300 border-blue-500/30",
   "Strength":       "bg-rose-500/20 text-rose-300 border-rose-500/30",
   "Yoga":          "bg-pink-500/20 text-pink-300 border-pink-500/30",

@@ -365,6 +365,34 @@ def test_travel_and_other_entries_are_not_planned_workouts():
     rows = [
         {"date": "2026-06-10", "kind": "travel", "workout_type": "Travel", "id": 1},
         {"date": "2026-06-10", "kind": "other", "workout_type": "Other", "id": 2},
+        {"date": "2026-06-10", "kind": "event", "workout_type": "Cycling Event", "id": 4},
         {"date": "2026-06-10", "kind": "rest", "workout_type": "Rest", "id": 3},
     ]
     assert [p.entry_id for p in planned_workouts_from_rows(rows)] == [3]
+
+
+def test_event_is_unscored_and_does_not_steal_same_day_workout_activity():
+    rows = [
+        {
+            "date": PAST.isoformat(),
+            "kind": "event",
+            "workout_type": "Cycling Event",
+            "distance_km": 80.0,
+            "id": 1,
+        },
+        {
+            "date": PAST.isoformat(),
+            "kind": "workout",
+            "workout_type": "Strength",
+            "distance_km": None,
+            "id": 2,
+        },
+    ]
+    acts = [{"id": 9, "date": PAST.isoformat(), "sport_type": "WeightTraining", "distance_m": None}]
+    days = compute_range_compliance(
+        planned_workouts_from_rows(rows),
+        [ComplianceActivity(id=9, date=PAST, sport_type="WeightTraining", distance_m=None)],
+        TODAY,
+    )
+    assert len(days) == 1 and days[0].entry_id == 2
+    assert days[0].status is ComplianceStatus.COMPLETED and days[0].matched_activity_id == 9

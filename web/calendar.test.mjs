@@ -100,6 +100,28 @@ test('a race result link is only sent when editing', () => {
   assert.equal(ops.buildEntryBody('race', 'D', form(), ctx({ existing: race })).result_activity_id, null);
 });
 
+test('an event form saves name, sport, priority, measurements, duration, intensity and route', () => {
+  const body = ops.buildEntryBody('event', 'D', form({
+    title: 'Saturday Club Ride', sport: 'ride', priority: 'B', distance: '85', elevation: '900',
+    duration_min: '180', intensity: 'moderate', route_url: 'https://ridewithgps.com/routes/5',
+    description: 'Fast pace',
+  }), ctx());
+  assert.deepEqual(body, {
+    kind: 'event', date: 'D', title: 'Saturday Club Ride', sport: 'ride', priority: 'B',
+    distance_km: 85, elevation_m: 900, duration_min: 180, intensity: 'moderate',
+    route_url: 'https://ridewithgps.com/routes/5', notes: 'Fast pace',
+  });
+  const otherSport = ops.buildEntryBody('event', 'D', form({
+    title: '', sport: 'other', priority: '', duration_min: '', intensity: '',
+    route_url: 'https://ridewithgps.com/routes/5',
+  }), ctx());
+  assert.equal(otherSport.title, 'Event');
+  assert.equal(otherSport.route_url, null);
+  assert.equal(otherSport.priority, null);
+  assert.equal(otherSport.duration_min, null);
+  assert.equal(otherSport.intensity, null);
+});
+
 test('travel and rest entries save only their label and notes', () => {
   assert.deepEqual(ops.buildEntryBody('travel', 'D', form({ title: 'Flight', description: ' hotel ' }), ctx()),
     { kind: 'travel', date: 'D', title: 'Flight', notes: 'hotel' });
@@ -108,7 +130,11 @@ test('travel and rest entries save only their label and notes', () => {
 
 test('accepting a block replaces only the workouts in range, in one change set', () => {
   const plan = {
-    '2026-11-02': [{ id: 1, kind: 'workout', date: '2026-11-02', workout_type: 'Easy Run' }, { id: 2, kind: 'race', date: '2026-11-02' }],
+    '2026-11-02': [
+      { id: 1, kind: 'workout', date: '2026-11-02', workout_type: 'Easy Run' },
+      { id: 2, kind: 'race', date: '2026-11-02' },
+      { id: 5, kind: 'event', date: '2026-11-02', title: 'Group Ride' },
+    ],
     '2026-11-03': [{ id: 3, kind: 'rest', date: '2026-11-03' }],
     '2026-11-20': [{ id: 4, kind: 'workout', date: '2026-11-20' }], // outside the range
   };

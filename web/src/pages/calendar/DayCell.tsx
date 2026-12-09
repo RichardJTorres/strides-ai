@@ -34,7 +34,13 @@ export default function DayCell({ cell, grid }: { cell: GridCell; grid: GridProp
   const label = [
     formatDate(dateStr, "weekday"),
     isToday && "today",
-    ...entries.map(e => (e.kind === "race" ? `race: ${e.title || "Race"}` : `planned ${e.workout_type}`)),
+    ...entries.map(e => (
+      e.kind === "race"
+        ? `race: ${e.title || "Race"}`
+        : e.kind === "event"
+          ? `event: ${e.title || "Event"}`
+          : `planned ${e.workout_type}`
+    )),
     complianceStatus && complianceStatus !== "upcoming" && COMPLIANCE_STATUS_LABELS[complianceStatus],
     isBlocked && "blocked",
   ].filter(Boolean).join(", ");
@@ -134,7 +140,13 @@ export default function DayCell({ cell, grid }: { cell: GridCell; grid: GridProp
       </div>
       {entries.map(entry => {
         const matched = byEntry[entry.id];
-        const label = entry.kind === "race" ? `🏁 ${entry.title || "Race"}` : entry.kind === "workout" ? entry.workout_type : entry.title || entry.workout_type;
+        const label = entry.kind === "race"
+          ? `🏁 ${entry.title || "Race"}`
+          : entry.kind === "event"
+            ? `★ ${entry.title || "Event"}`
+            : entry.kind === "workout"
+              ? entry.workout_type
+              : entry.title || entry.workout_type;
         return (
           <div
             key={entry.id}

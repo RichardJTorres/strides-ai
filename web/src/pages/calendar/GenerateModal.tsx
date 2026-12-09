@@ -170,7 +170,7 @@ export default function GenerateModal({ initialStart, initialEnd, plan, reloadPl
                           ? `Replace existing workouts in ${formatDate(genStart, "short")} – ${formatDate(genEnd, "short")}`
                           : "Add alongside existing workouts"}
                         {m === "replace" && acceptMode === "replace" && (
-                          <span className="text-gray-500"> ({replaced.length} removed; races, rest days and travel are kept)</span>
+                          <span className="text-gray-500"> ({replaced.length} removed; races, events, rest days and travel are kept)</span>
                         )}
                       </span>
                     </label>

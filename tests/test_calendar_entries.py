@@ -232,3 +232,48 @@ def test_race_result_must_be_a_same_day_activity_used_once(tmp_db):
         _update(b["id"], result_activity_id=8)
     with pytest.raises(crud.EntryError, match="race day"):
         _update(b["id"], result_activity_id=999)
+
+
+def test_event_crud_validation_caches_and_coexistence(tmp_db):
+    ev = _create(
+        kind="event",
+        title="Saturday Club Ride",
+        sport="ride",
+        distance_km=80.0,
+        elevation_m=900.0,
+        duration_min=180,
+        intensity="moderate",
+        route_url="https://ridewithgps.com/routes/42",
+        notes="Meet at coffee shop at 7am",
+    )
+    assert ev["kind"] == "event"
+    assert ev["workout_type"] == "Cycling Event"
+    assert ev["description"] == "Saturday Club Ride"
+    assert ev["duration_min"] == 180 and ev["intensity"] == "moderate"
+    assert db.get_calendar_prefs()["races"] == []
+    assert db.get_calendar_prefs()["events"][0]["name"] == "Saturday Club Ride"
+
+    # Coexists freely with scored workouts of the same sport on the same day.
+    _workout("Easy Ride", duration_min=45)
+    assert len(db.get_training_plan(DAY, DAY)) == 2
+
+    # Notes/priority keep nutrition cache; duration/distance changes drop it.
+    with Session(get_engine()) as s:
+        assert crud.save_workout_nutrition(s, ev["id"], {"calories_during": 600}) is True
+    _update(ev["id"], notes="Bring 2 bottles", priority="B")
+    assert db.get_training_plan(DAY, DAY)[0]["nutrition_json"] is not None
+    _update(ev["id"], duration_min=210)
+    assert db.get_training_plan(DAY, DAY)[0]["nutrition_json"] is None
+
+    # Validation & cascading delete.
+    with pytest.raises(crud.EntryError, match="event sport"):
+        _create(kind="event", sport="swim")
+    with pytest.raises(crud.EntryError, match="Event priority"):
+        _create(kind="event", sport="ride", priority="Z")
+    with Session(get_engine()) as s:
+        crud.delete_entry(s, ev["id"])
+    con = sqlite3.connect(db.DB_PATH)
+    try:
+        assert con.execute("select count(*) from event_detail").fetchone()[0] == 0
+    finally:
+        con.close()

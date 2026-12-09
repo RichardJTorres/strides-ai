@@ -320,7 +320,7 @@ def planned_workouts_from_rows(rows: list[dict]) -> list[PlannedWorkout]:
             continue
         kind = row.get("kind") or "workout"
         if kind not in ("workout", "race", "rest"):
-            continue  # travel and other entries are not planned training
+            continue  # event, travel and other entries are not scored
         out.append(
             PlannedWorkout(
                 date=d,

@@ -124,16 +124,18 @@ def bounded_reasons(items) -> str:
 
 
 UPDATE_TRAINING_PLAN_DESCRIPTION = (
-    "Create, update, or remove entries on the athlete's training calendar: workouts, races, rest "
-    "days, travel. A day can hold several entries. In `set`, an item without `id` creates a new "
+    "Create, update, or remove entries on the athlete's training calendar: workouts, races, "
+    "events (non-race commitments like group rides or gran fondos), rest days, travel. A day can "
+    "hold several entries. In `set`, an item without `id` creates a new "
     "entry (`date` required; `kind` defaults to workout, which needs `workout_type`); an item "
     "with the `id` shown in the 'Upcoming Planned Workouts' table changes only the fields you "
     "send on that entry. `delete` takes entry ids. The result lists the id of every entry you "
     "create so you can edit it later. Always check the 'Upcoming Planned Workouts' and "
-    "'Calendar Constraints' sections of this prompt first so you work around races, blocked-out "
-    "days, and entries already scheduled — never schedule over them without the athlete's go-ahead "
-    "(scheduling on a blocked-out day, or anything but a short easy shakeout on race day, is "
-    "rejected). Plan with the 'Planning Principles' and the 'Training State' section (proven "
+    "'Calendar Constraints' sections of this prompt first so you work around races, events, "
+    "blocked-out days, and entries already scheduled — never schedule over them without the "
+    "athlete's go-ahead (scheduling on a blocked-out day, or anything but a short easy shakeout "
+    "on race day, is rejected; workouts alongside an event are allowed when appropriate). Plan "
+    "with the 'Planning Principles' and the 'Training State' section (proven "
     "level, longest sessions, off weeks); its ramp and run-spike notes are advisory. "
     "When the athlete says they can't complete a workout, or a conflict shows up on a date you'd "
     "otherwise use, delete or move that entry (send its `id` with a new `date`) rather than "
@@ -172,7 +174,7 @@ PLAN_ENTRY_PROPERTIES = {
         "type": "string",
         "description": "Workouts only: " + ", ".join(WORKOUT_TYPES),
     },
-    "title": {"type": "string", "description": "Race name, or a label for travel/other."},
+    "title": {"type": "string", "description": "Race or event name, or a label for travel/other."},
     "description": {
         "type": "string",
         "description": "A workout's objective, or notes for other kinds.",
@@ -180,9 +182,17 @@ PLAN_ENTRY_PROPERTIES = {
     **WORKOUT_MEASUREMENT_PROPERTIES,
     "duration_min": {"type": "integer"},
     "intensity": {"type": "string", "enum": ["easy", "moderate", "hard"]},
-    "sport": {"type": "string", "enum": list(RACE_SPORTS), "description": "Races only."},
+    "sport": {
+        "type": "string",
+        "enum": list(RACE_SPORTS),
+        "description": "Races and events only.",
+    },
     "goal_time": {"type": "string", "description": "Races only: H:MM:SS or MM:SS."},
-    "priority": {"type": "string", "enum": list(RACE_PRIORITIES), "description": "Races only."},
+    "priority": {
+        "type": "string",
+        "enum": list(RACE_PRIORITIES),
+        "description": "Races and events only (optional for events).",
+    },
 }
 
 UPDATE_TRAINING_PLAN_PARAMETERS = {
@@ -301,9 +311,9 @@ def _plan_ops(args: dict, plan_rows: list[dict]) -> tuple[list[dict], dict, list
                 data[key] = w[key]
         if "description" in w:
             data["objective" if kind == "workout" else "notes"] = w["description"]
-            if kind == "race" and "title" not in w and entry_id is None:
+            if kind in ("race", "event") and "title" not in w and entry_id is None:
                 data["title"] = w["description"]
-        if kind in ("workout", "race"):
+        if kind in ("workout", "race", "event"):
             if "distance" in w or "distance_km" in w:
                 data["distance_km"] = _workout_measurements(w)[0]
             if "elevation" in w or "elevation_m" in w:
@@ -327,6 +337,16 @@ def _plan_ops(args: dict, plan_rows: list[dict]) -> tuple[list[dict], dict, list
                 data["priority"] = w["priority"]
             if entry_id is None and not data.get("title"):
                 data["title"] = "Race"
+        elif kind == "event":
+            if sport and entry_id is None:
+                data["sport"] = sport
+            elif "sport" in w:
+                data["sport"] = w["sport"]
+            for key in ("duration_min", "intensity", "priority"):
+                if key in w:
+                    data[key] = w[key]
+            if entry_id is None and not data.get("title"):
+                data["title"] = "Event"
         if entry_id is None:
             data["kind"] = kind
             ops.append({"op": "create", **data})
@@ -335,6 +355,7 @@ def _plan_ops(args: dict, plan_rows: list[dict]) -> tuple[list[dict], dict, list
                     "date": data["date"],
                     "kind": kind,
                     "workout_type": display_type(kind, data.get("workout_type"), data.get("sport")),
+                    "priority": data.get("priority"),
                     "distance_km": data.get("distance_km"),
                     "duration_min": data.get("duration_min"),
                     "structure": data.get("structure"),
@@ -354,6 +375,8 @@ def _plan_ops(args: dict, plan_rows: list[dict]) -> tuple[list[dict], dict, list
                         in (
                             "date",
                             "workout_type",
+                            "sport",
+                            "priority",
                             "distance_km",
                             "duration_min",
                             "structure",

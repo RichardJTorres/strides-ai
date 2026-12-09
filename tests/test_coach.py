@@ -489,3 +489,42 @@ def test_travel_label_reaches_the_coach_near_and_far(tmp_db):
     result = build_system("", [])
     assert "label: Japan" in result
     assert "label: Moving house" in result
+
+
+def test_event_reaches_coach_in_plan_and_constraints(tmp_db):
+    from sqlmodel import Session
+
+    from strides_ai.db import calendar as calendar_crud
+    from strides_ai.db.engine import get_engine
+
+    soon = (date.today() + timedelta(days=3)).isoformat()
+    far = (date.today() + timedelta(days=45)).isoformat()
+    with Session(get_engine()) as session:
+        calendar_crud.create_entry(
+            session,
+            {
+                "kind": "event",
+                "date": soon,
+                "title": "Saturday Club Ride",
+                "sport": "ride",
+                "duration_min": 180,
+                "intensity": "moderate",
+            },
+        )
+        calendar_crud.create_entry(
+            session,
+            {
+                "kind": "event",
+                "date": far,
+                "title": "Mountain Gran Fondo",
+                "sport": "ride",
+                "duration_min": 360,
+                "priority": "A",
+            },
+        )
+
+    result = build_system("", [], mode="cycling")
+    assert "event: Saturday Club Ride" in result
+    assert "Upcoming events" in result
+    assert "Mountain Gran Fondo (ride, 360 min, priority A)" in result
+    assert "Upcoming races:" not in result

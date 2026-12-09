@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type CSSProperties } from "react";
+import Today from "./pages/today/TodayPage";
 import Chat from "./pages/Chat";
 import Activities from "./pages/Activities";
 import Calendar from "./pages/Calendar";
@@ -17,6 +18,19 @@ const Charts = lazy(() => import("./pages/Charts"));
 export { THEMES, type Mode, type ThemeConfig } from "./ui/theme";
 
 const ICONS: Record<Tab, JSX.Element> = {
+  today: (
+    <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="4"/>
+      <path d="M12 2v2"/>
+      <path d="M12 20v2"/>
+      <path d="m4.93 4.93 1.41 1.41"/>
+      <path d="m17.66 17.66 1.41 1.41"/>
+      <path d="M2 12h2"/>
+      <path d="M20 12h2"/>
+      <path d="m6.34 17.66-1.41 1.41"/>
+      <path d="m19.07 4.93-1.41 1.41"/>
+    </svg>
+  ),
   chat: (
     <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
@@ -62,6 +76,7 @@ const ICONS: Record<Tab, JSX.Element> = {
 };
 
 const TABS: { id: Tab; label: string }[] = [
+  { id: "today", label: "Today" },
   { id: "chat", label: "Coach" },
   { id: "activities", label: "Activities" },
   { id: "analytics", label: "Analytics" },
@@ -71,7 +86,7 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 // Tabs that fit in the phone's bottom bar; the rest sit behind "More".
-const MOBILE_PRIMARY: Tab[] = ["chat", "activities", "analytics", "calendar"];
+const MOBILE_PRIMARY: Tab[] = ["today", "chat", "activities", "calendar"];
 
 const MORE_ICON = (
   <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -155,9 +170,9 @@ export default function App() {
   // Redirect away from tabs that aren't available in the current mode
   useEffect(() => {
     if (hiddenTabs.has(tab)) {
-      navigate("chat");
+      navigate("today", null, { replace: true });
     }
-  }, [mode]);
+  }, [mode, modeLoaded, tab]);
 
   if (!modeLoaded) {
     return (
@@ -227,6 +242,13 @@ export default function App() {
 
       {/* Main content — shrinks on mobile to leave room for bottom nav */}
       <main className="flex-1 overflow-hidden pb-14 md:pb-0">
+        {tab === "today" && (
+          <Today
+            mode={mode}
+            lastSyncAt={lastSyncAt}
+            onSynced={refreshStatus}
+          />
+        )}
         {tab === "chat" && (
           <Chat
             key={mode}

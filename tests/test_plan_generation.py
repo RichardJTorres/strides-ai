@@ -171,6 +171,36 @@ def test_prompt_uses_mode_specific_system_prompt():
     assert CYCLING_SYSTEM_PROMPT in prompt
 
 
+def test_plan_generation_prompt_includes_upcoming_events():
+    prompt = build_plan_generation_prompt(
+        mode="cycling",
+        profile_text="",
+        memories=[],
+        prefs={
+            "races": [],
+            "events": [
+                {
+                    "date": "2026-10-17",
+                    "name": "Autumn Gran Fondo",
+                    "sport": "ride",
+                    "duration_min": 300,
+                    "intensity": "hard",
+                    "priority": "A",
+                }
+            ],
+            "blocked_days": [],
+        },
+        surrounding_plan=[],
+        recent_activities=[],
+        start_date="2026-10-01",
+        end_date="2026-10-14",
+        freeform_text="",
+    )
+    assert "Autumn Gran Fondo" in prompt
+    assert "Events (non-race commitments" in prompt
+    assert "priority A" in prompt
+
+
 # ── parse_plan_generation_response ──────────────────────────────────────────────
 
 

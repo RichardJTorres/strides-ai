@@ -270,7 +270,7 @@ class CalendarPref(SQLModel, table=True):
 
 
 class CalendarEntry(SQLModel, table=True):
-    """One thing on the calendar. ``kind`` is immutable; workout/race entries own a detail row."""
+    """One thing on the calendar. ``kind`` is immutable; workout/race/event entries own a detail row."""
 
     __tablename__ = "calendar_entry"
     __table_args__ = (sa.Index("ix_calendar_entry_date_id", "date", "id"),)
@@ -335,6 +335,32 @@ class RaceDetail(MeasuredModel, SQLModel, table=True):
     route_url: Optional[str] = None
     result_activity_id: Optional[int] = None
     result_time_s: Optional[int] = None
+    route_analysis_json: Optional[str] = None
+    route_analyzed_at: Optional[str] = None
+    route_analysis_model: Optional[str] = None
+    nutrition_json: Optional[str] = None
+    inputs_hash: Optional[str] = None
+
+
+class EventDetail(MeasuredModel, SQLModel, table=True):
+    __tablename__ = "event_detail"
+    __measurements__: ClassVar[MeasurementSpec] = {
+        "distance_km": (Quantity.DISTANCE, 1000.0),
+        "elevation_m": (Quantity.ELEVATION, 1.0),
+    }
+
+    entry_id: int = Field(
+        sa_column=Column(
+            sa.Integer, sa.ForeignKey("calendar_entry.id", ondelete="CASCADE"), primary_key=True
+        )
+    )
+    sport: str = "other"
+    distance_km: Optional[float] = None
+    elevation_m: Optional[float] = None
+    duration_min: Optional[int] = None
+    intensity: Optional[str] = None
+    priority: Optional[str] = None
+    route_url: Optional[str] = None
     route_analysis_json: Optional[str] = None
     route_analyzed_at: Optional[str] = None
     route_analysis_model: Optional[str] = None
