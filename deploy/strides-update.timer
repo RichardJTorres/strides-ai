@@ -1,9 +1,9 @@
 [Unit]
-Description=Check for a new Strides AI image every 5 minutes
+Description=Check for a new Strides AI image every 2 minutes
 
 [Timer]
 OnBootSec=2min
-OnUnitActiveSec=5min
+OnUnitActiveSec=2min
 
 [Install]
 WantedBy=timers.target

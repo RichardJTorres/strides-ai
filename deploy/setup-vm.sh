@@ -94,12 +94,18 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now strides-update.timer
 sudo systemctl start strides-update.service
 
-for i in $(seq 1 30); do
-  if curl -fsS --max-time 5 http://127.0.0.1:8000/api/health >/dev/null; then
+# The e2-micro's shared CPU makes the first start slow (imports + migrations), so allow 5 minutes.
+echo -n "==> Waiting for Strides to answer (can take a few minutes on an e2-micro) "
+for i in $(seq 1 60); do
+  if curl -fsS --max-time 5 http://127.0.0.1:8000/api/health >/dev/null 2>&1; then
+    echo
     echo "Strides is up on http://127.0.0.1:8000 (reach it through Tailscale: see the guide)."
     exit 0
   fi
-  sleep 2
+  echo -n "."
+  sleep 5
 done
-echo "Strides did not answer. Logs: cd $APP_DIR && sudo docker compose logs"
+echo
+echo "Strides did not answer within 5 minutes. Container state and recent logs:"
+(cd "$APP_DIR" && sudo docker compose ps && sudo docker compose logs --tail 40)
 exit 1

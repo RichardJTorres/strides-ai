@@ -1,7 +1,7 @@
 # Deploying to a free Google Cloud VM
 
 This runs Strides on Google Cloud's Always Free `e2-micro`. CI publishes a new image on every
-merge to `main`, and the VM pulls it within about 5 minutes. [Tailscale](https://tailscale.com)
+merge to `main`, and the VM pulls it within a few minutes. [Tailscale](https://tailscale.com)
 (free for personal use) gives the app an HTTPS address that only your own devices can reach, so
 no web port is opened and no domain is needed.
 
@@ -89,9 +89,13 @@ browser there, so the address doesn't need to be public. Then open the app, sign
 
 ## Day to day
 
-- **Deploys:** merge to `main`. CI tests, builds and publishes, and the VM updates within 5 minutes.
+- **Deploys:** merge to `main`. CI tests, builds and publishes, and the VM updates within about 6 minutes (3–4 for CI, up to 2 for the timer, plus restart time).
 - **Logs:** `cd /opt/strides && sudo docker compose logs -f`
 - **Update now:** `sudo systemctl start strides-update.service`
+- **Slow first start:** on the e2-micro's shared CPU the app can take a minute or two to answer
+  after a restart. The setup script waits up to 5 minutes and then prints the container logs.
+- **Changed deploy files:** re-run the setup script. It refreshes the timer and service files
+  and keeps your `.env` and compose file.
 - **Roll back:** in `/opt/strides/docker-compose.yml`, set `image:` to `...:sha-<commit>`, then
   run `sudo docker compose up -d`. While the tag is pinned, the timer only re-pulls that tag.
   Re-running the setup script keeps your compose file. To get a newer one from the repo, delete

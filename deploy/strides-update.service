@@ -9,6 +9,8 @@ After=network-online.target docker.service
 
 [Service]
 Type=oneshot
+# A pull and restart on the e2-micro can take a few minutes; don't let it hang forever either.
+TimeoutStartSec=15min
 WorkingDirectory=/opt/strides
 ExecStart=/usr/bin/docker compose pull --quiet
 ExecStart=/usr/bin/docker compose up -d
