@@ -10,10 +10,12 @@ const nav = await import(`data:text/javascript;base64,${Buffer.from(compiled).to
 const route = (tab, param = null) => ({ tab, param });
 
 test('plain tabs, the default and unknown tabs', () => {
+  assert.deepEqual(nav.parseHash('#today'), route('today'));
+  assert.deepEqual(nav.parseHash('#chat'), route('chat'));
   assert.deepEqual(nav.parseHash('#activities'), route('activities'));
-  assert.deepEqual(nav.parseHash(''), route('chat'));
-  assert.deepEqual(nav.parseHash('#'), route('chat'));
-  assert.deepEqual(nav.parseHash('#nope/123'), route('chat'));
+  assert.deepEqual(nav.parseHash(''), route('today'));
+  assert.deepEqual(nav.parseHash('#'), route('today'));
+  assert.deepEqual(nav.parseHash('#nope/123'), route('today'));
 });
 
 test('legacy #charts resolves to analytics', () => {
@@ -27,6 +29,7 @@ test('valid parameters are kept', () => {
 });
 
 test('invalid parameters are dropped, not passed on', () => {
+  assert.deepEqual(nav.parseHash('#today/anything'), route('today'));
   assert.deepEqual(nav.parseHash('#activities/abc'), route('activities'));
   assert.deepEqual(nav.parseHash('#activities/12/34'), route('activities'));
   assert.deepEqual(nav.parseHash('#calendar/2026-1-1'), route('calendar'));
@@ -36,6 +39,7 @@ test('invalid parameters are dropped, not passed on', () => {
 });
 
 test('hrefFor round-trips through parseHash', () => {
+  assert.equal(nav.hrefFor('today'), '#today');
   assert.equal(nav.hrefFor('calendar'), '#calendar');
   assert.equal(nav.hrefFor('calendar', null), '#calendar');
   assert.equal(nav.hrefFor('activities', 42), '#activities/42');

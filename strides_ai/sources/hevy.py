@@ -49,6 +49,11 @@ class HevySource:
                 lines.append(f"  {stype} {weight} {reps}{rpe}".strip())
             lines.append("")
 
+        if activity.perceived_exertion is not None:
+            lines.append(f"Perceived exertion (RPE): {activity.perceived_exertion:g}/10")
+        if activity.user_notes and activity.user_notes.strip():
+            lines.append(f"Athlete notes: {activity.user_notes.strip()}")
+
         return lifting_deep_dive_system_prompt(units), "\n".join(lines)
 
     def sync(self, full: bool = False) -> int:

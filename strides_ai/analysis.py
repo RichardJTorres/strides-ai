@@ -695,6 +695,10 @@ def condense_streams_for_deep_dive(
 
     text = "\n".join(lines)
 
+    rpe = activity.get("perceived_exertion")
+    if rpe is not None:
+        text += f"\n\nPerceived exertion (RPE): {rpe:g}/10"
+
     notes = activity.get("user_notes", "")
     if notes and notes.strip():
         text += f"\n\nAthlete notes:\n{notes.strip()}"
@@ -833,6 +837,10 @@ def build_precomputed_brief(
         f"- Cadence: {cad_str}",
         f"- Elevation: {elev_str}",
     ]
+
+    rpe = activity.get("perceived_exertion")
+    if rpe is not None:
+        lines += ["", f"Perceived exertion (RPE): {rpe:g}/10"]
 
     notes = activity.get("user_notes", "")
     if notes and notes.strip():

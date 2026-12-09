@@ -140,6 +140,11 @@ export interface TrainingState {
     longest: Record<string, Record<string, { hours: number; date: string } | null>>;
     recent_off_weeks: { week_start: string; volume: number; reason: string }[];
   };
+  constraints?: {
+    races: Race[];
+    blocked_days: string[];
+    next_race: { name: string; date: string; days_out: number } | null;
+  };
   conflicts: { kind: string; date: string; detail: string; hard: boolean }[];
 }
 

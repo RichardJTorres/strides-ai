@@ -5,6 +5,7 @@
 // The URL is the selection state, so links are shareable and Back closes a panel.
 
 export const TABS = [
+  "today",
   "chat",
   "activities",
   "analytics",
@@ -30,7 +31,7 @@ const PARAM_PATTERNS: Partial<Record<Tab, RegExp>> = {
 export function parseHash(hash: string): Route {
   const [rawTab = "", ...rest] = hash.replace(/^#/, "").split("/");
   const name = rawTab === "charts" ? "analytics" : rawTab; // legacy #charts links
-  if (!(TABS as readonly string[]).includes(name)) return { tab: "chat", param: null };
+  if (!(TABS as readonly string[]).includes(name)) return { tab: "today", param: null };
   const tab = name as Tab;
   const param = rest.join("/");
   return { tab, param: PARAM_PATTERNS[tab]?.test(param) ? param : null };
