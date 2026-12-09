@@ -6,7 +6,7 @@ import json
 import re
 from datetime import date as date_cls
 
-from .coach import build_training_log, entry_label_line, race_line, units_section
+from .coach import build_training_log, entry_label_line, event_line, race_line, units_section
 from .coaching_principles import planning_principles
 from .dates import fmt_day
 from .db.models import PlanRow
@@ -46,7 +46,9 @@ and no distance or elevation)
 athlete right now
 
 Only include days you want to schedule something for — you do not need an entry for every date in \
-the range. Do not schedule on blocked-out days or on top of races. Use the surrounding training \
+the range. Do not schedule on blocked-out days or on top of races. Work around upcoming events \
+(group rides, gran fondos, etc. — build toward high-priority events and keep adjacent days \
+appropriate; other sessions on an event day are allowed when sensible). Use the surrounding training \
 context, the Training State section (proven level, longest sessions, off weeks, weekly ramp) \
 and the Planning Principles when present; do not propose changes outside the requested \
 date range — that context is read-only.
@@ -163,12 +165,16 @@ def build_plan_generation_prompt(
         sections.append(context)
 
     races = sorted(prefs.get("races", []), key=lambda r: r["date"])
+    events = sorted(prefs.get("events", []), key=lambda e: e["date"])
     blocked = sorted(prefs.get("blocked_days", []))
-    if races or blocked:
+    if races or events or blocked:
         lines = []
         if races:
             lines.append("Races:")
             lines.extend(f"  - {fmt_day(r['date'])}: {race_line(r)}" for r in races)
+        if events:
+            lines.append("Events (non-race commitments to train toward or work around):")
+            lines.extend(f"  - {fmt_day(e['date'])}: {event_line(e)}" for e in events)
         if blocked:
             lines.append("Blocked-out days (do not schedule on these):")
             lines.extend(f"  - {d}" for d in blocked)

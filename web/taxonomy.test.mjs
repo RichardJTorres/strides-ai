@@ -12,6 +12,10 @@ const mod = { exports: {} };
 new Function('module', 'exports', js)(mod, mod.exports);
 const c = mod.exports;
 
+test('entry kinds match the backend taxonomy', () => {
+  assert.deepEqual(c.ENTRY_KINDS.map(k => k.kind), fixture.kinds);
+});
+
 test('workout types match the backend taxonomy', () => {
   const [run, ride, other] = c.WORKOUT_TYPE_GROUPS.map(g => [...g.types].sort());
   assert.deepEqual(run, fixture.workout_types.run);

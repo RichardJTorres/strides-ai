@@ -29,6 +29,7 @@ from .training_state import (
     RAMP_MEDIAN_WEEKS,
     REFERENCE_BASIS,
     TrainingState,
+    is_race_week_entry,
     week_series,
 )
 from .units import (
@@ -332,7 +333,7 @@ def build_digest(
             continue
         if p.get("kind") == "travel":
             travel.add(wk)
-        elif p.get("kind") == "race" or "race" in (p.get("workout_type") or "").lower():
+        elif is_race_week_entry(p):
             race_weeks.add(wk)
     last = week_series(
         [(w, _weekly_avg(acts, hrs, w, 1)) for w in span],

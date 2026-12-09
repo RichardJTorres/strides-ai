@@ -138,7 +138,7 @@ READ_TOOLS = (
     ),
     ReadTool(
         "get_calendar",
-        "Calendar entries (workouts, races, rest, travel) between two dates, with their ids, "
+        "Calendar entries (workouts, races, events, rest, travel) between two dates, with their ids, "
         "including past ones. Use it to check what is planned or was planned on a date that is "
         "outside the prompt's upcoming-workouts table. Up to 62 days and 40 entries.",
         {

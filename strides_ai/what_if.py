@@ -231,7 +231,7 @@ def _neighbors(
                 "day": fmt_day(d.isoformat()),
                 "kind": r.get("kind"),
                 "type": r.get("workout_type"),
-                "name": r.get("title") if r.get("kind") == "race" else None,
+                "name": r.get("title") if r.get("kind") in ("race", "event") else None,
                 "duration_min": r.get("duration_min"),
                 "distance": (
                     format_value(r["distance_km"] * 1000, Quantity.DISTANCE, units)

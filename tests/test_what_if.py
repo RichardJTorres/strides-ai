@@ -272,12 +272,37 @@ def test_changes_from_ops_matches_the_coach_tool_for_the_same_edit():
             {"date": "2026-06-06", "workout_type": "Strength", "duration_min": 45},
             {"id": 1, "duration_min": 20, "date": "2026-06-04", "intensity": "hard"},
             {"date": "2026-06-07", "kind": "race", "sport": "run", "goal_time": "1:30:00"},
+            {
+                "date": "2026-06-08",
+                "kind": "event",
+                "title": "Club Ride",
+                "sport": "ride",
+                "duration_min": 180,
+                "intensity": "moderate",
+                "priority": "B",
+            },
         ],
         "delete": [2],
     }
     ops, expected, errors = _plan_ops(args, plan)
     assert not errors
     assert changes_from_ops(ops, plan) == expected
+
+
+def test_what_if_counts_event_duration_and_marks_it_unscored():
+    ev_op = {
+        "op": "create",
+        "kind": "event",
+        "date": FRIDAY.isoformat(),
+        "title": "Saturday Group Ride",
+        "sport": "ride",
+        "duration_min": 180,
+        "intensity": "moderate",
+    }
+    d = digest([ev_op], mode="cycling")
+    ch = d["changes"][0]
+    assert ch["counted"] is True and ch["hours"] == 3.0 and ch["scored"] is False
+    assert any(m["id"] == f"week.{WEEK}.volume" and m["delta"] == 3.0 for m in d["metrics"])
 
 
 # ── the coach's reply ───────────────────────────────────────────────────────────────

@@ -741,3 +741,56 @@ def test_block_note_counts_only_full_weeks_and_this_modes_sessions():
         block(600, 600, 600), {"volume": 2.0}, "running", BLOCK_START, BLOCK_END
     )
     assert runs_only.startswith("Planned weekly hours: 0.0, 0.0, 0.0.")
+
+
+def test_event_counts_load_allows_same_day_workouts_and_never_hijacks_next_race():
+    day = (TODAY + timedelta(days=3)).isoformat()
+    race_day = (TODAY + timedelta(days=20)).isoformat()
+    plan = [
+        {
+            "id": 1,
+            "date": day,
+            "kind": "event",
+            "workout_type": "Cycling Event",
+            "title": "Saturday Group Ride",
+            "sport": "ride",
+            "duration_min": 180,
+            "intensity": "moderate",
+            "priority": None,
+        },
+        {
+            "id": 2,
+            "date": day,
+            "kind": "workout",
+            "workout_type": "Strength",
+            "duration_min": 45,
+            "intensity": "moderate",
+        },
+    ]
+    prefs = {
+        "races": [{"id": 9, "date": race_day, "name": "Fall Fondo Race", "priority": "A"}],
+        "events": [{"id": 1, "date": day, "name": "Saturday Group Ride", "sport": "ride"}],
+        "blocked_days": [],
+    }
+    cyc = state(plan_rows=plan, prefs=prefs, mode="cycling")
+    # 3.0 h ride event + 0.75 h strength = 3.75 h counted in cycling mode; no same-day conflict.
+    proj_day = next(p for p in cyc.projection if p["date"] == day)
+    assert proj_day["planned"] == 3.75
+    assert not any(c["kind"] == "race_day" for c in cyc.conflicts)
+    # next_race stays on the actual race, never displaced by the sooner event.
+    assert cyc.constraints["next_race"]["name"] == "Fall Fondo Race"
+    assert len(cyc.constraints["events"]) == 1
+
+    # In running mode, a Cycling Event does not count toward running load (only Strength does).
+    run = state(plan_rows=plan, prefs=prefs, mode="running")
+    run_proj = next(p for p in run.projection if p["date"] == day)
+    assert run_proj["planned"] == 0.75
+
+
+def test_only_priority_a_events_suppress_ramp_flags_like_race_weeks():
+    from strides_ai.training_state import is_race_week_entry
+
+    assert is_race_week_entry({"kind": "race"}) is True
+    assert is_race_week_entry({"kind": "event", "priority": "A"}) is True
+    assert is_race_week_entry({"kind": "event", "priority": "B"}) is False
+    assert is_race_week_entry({"kind": "event", "priority": None}) is False

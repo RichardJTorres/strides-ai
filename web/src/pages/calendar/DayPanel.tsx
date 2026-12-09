@@ -37,7 +37,7 @@ async function fetchRoutePreview(url: string): Promise<RoutePreview | null> {
 const dowName = (dateStr: string) => DAY_NAMES[new Date(dateStr + "T12:00:00").getDay()];
 
 const KIND_HEADINGS: Record<EntryKind, string> = {
-  workout: "Planned", race: "Race", rest: "Rest day", travel: "Travel", other: "Other",
+  workout: "Planned", race: "Race", event: "Event", rest: "Rest day", travel: "Travel", other: "Other",
 };
 
 interface Props {
@@ -115,7 +115,7 @@ export default function DayPanel({
                 aria-current={active === e.id}
                 className={`text-xs px-2 py-1 rounded border ${WORKOUT_COLORS[e.workout_type] ?? FALLBACK_WORKOUT_COLOR} ${active === e.id ? "ring-2 ring-inset ring-sky-400/80" : "opacity-80 hover:opacity-100"}`}
               >
-                {e.kind === "race" ? `🏁 ${e.title || "Race"}` : e.kind === "workout" ? e.workout_type : e.title || e.workout_type}
+                {e.kind === "race" ? `🏁 ${e.title || "Race"}` : e.kind === "event" ? `★ ${e.title || "Event"}` : e.kind === "workout" ? e.workout_type : e.title || e.workout_type}
               </button>
             ))}
             <button
@@ -198,7 +198,7 @@ function EntryEditor({
   selectedDate, entry: selectedWorkout, kind, matched, dayActivities, plan, setBlocked, reloadPlan,
   editMode, setEditMode, onDone, onCreated, onDeleted, onCancelNew,
 }: EditorProps) {
-  const canHaveRoute = kind === "race"
+  const canHaveRoute = (kind === "race" || kind === "event")
     ? (selectedWorkout?.sport ?? "run") !== "other"
     : !!selectedWorkout && ROUTE_CAPABLE_WORKOUT_TYPES.has(selectedWorkout.workout_type);
   const { units, fmtKm, distLabel } = useDistance();
@@ -241,7 +241,7 @@ function EntryEditor({
       distance,
       elevation,
       duration_min: w?.duration_min?.toString() || "",
-      intensity: w ? (w.intensity && w.intensity !== "rest" ? w.intensity : "") : "easy",
+      intensity: w ? (w.intensity && w.intensity !== "rest" ? w.intensity : "") : kind === "workout" ? "easy" : "",
       route_url: w?.route_url || "",
       clear_structure: false,
     };
@@ -472,7 +472,11 @@ function EntryEditor({
   // activity that completed the workout when there is one.
   const askCoach = () => {
     const day = formatDate(selectedDate, "weekday");
-    const what = selectedWorkout ? `my planned ${selectedWorkout.workout_type} on ${day}` : day;
+    const what = selectedWorkout
+      ? kind === "event"
+        ? `my ${selectedWorkout.title || selectedWorkout.workout_type} event on ${day}`
+        : `my planned ${selectedWorkout.workout_type} on ${day}`
+      : day;
     try {
       sessionStorage.setItem(
         PENDING_CHAT_DRAFT_KEY,
@@ -499,10 +503,10 @@ function EntryEditor({
     ? JSON.parse(selectedWorkout.route_analysis_json)
     : null;
 
-  const showNutritionCol = selectedWorkout && !editMode && (kind === "workout" || kind === "race") && selectedWorkout.workout_type !== "Yoga";
+  const showNutritionCol = selectedWorkout && !editMode && (kind === "workout" || kind === "race" || kind === "event") && selectedWorkout.workout_type !== "Yoga";
   const field = "w-full text-sm bg-gray-800 border border-gray-700 rounded px-2 py-1.5 text-gray-200";
-  const showDistance = kind === "race" || (kind === "workout" && !NO_DISTANCE_WORKOUT_TYPES.has(form.workout_type));
-  const formRoute = kind === "race" ? form.sport !== "other" : kind === "workout" && ROUTE_CAPABLE_WORKOUT_TYPES.has(form.workout_type);
+  const showDistance = kind === "race" || kind === "event" || (kind === "workout" && !NO_DISTANCE_WORKOUT_TYPES.has(form.workout_type));
+  const formRoute = (kind === "race" || kind === "event") ? form.sport !== "other" : kind === "workout" && ROUTE_CAPABLE_WORKOUT_TYPES.has(form.workout_type);
 
   return (
     <div className="space-y-3">
@@ -513,13 +517,23 @@ function EntryEditor({
             <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{KIND_HEADINGS[kind]}</h4>
             <div className={`px-3 py-2 rounded border ${WORKOUT_COLORS[selectedWorkout.workout_type] ?? FALLBACK_WORKOUT_COLOR}`}>
               <div className="font-medium text-sm">
-                {kind === "race" ? `🏁 ${selectedWorkout.title || "Race"}` : kind === "workout" || kind === "rest" ? selectedWorkout.workout_type : selectedWorkout.title || selectedWorkout.workout_type}
+                {kind === "race"
+                  ? `🏁 ${selectedWorkout.title || "Race"}`
+                  : kind === "event"
+                    ? `★ ${selectedWorkout.title || "Event"}`
+                    : kind === "workout" || kind === "rest"
+                      ? selectedWorkout.workout_type
+                      : selectedWorkout.title || selectedWorkout.workout_type}
               </div>
-              {kind === "race" && (
+              {(kind === "race" || kind === "event") && (
                 <div className="text-xs opacity-80 mt-0.5">
                   {[
                     selectedWorkout.sport && selectedWorkout.sport !== "other" ? selectedWorkout.sport : null,
-                    selectedWorkout.goal_time_s ? `goal ${formatGoalTime(selectedWorkout.goal_time_s)}` : selectedWorkout.goal_text ? `goal ${selectedWorkout.goal_text}` : null,
+                    kind === "race" && selectedWorkout.goal_time_s
+                      ? `goal ${formatGoalTime(selectedWorkout.goal_time_s)}`
+                      : kind === "race" && selectedWorkout.goal_text
+                        ? `goal ${selectedWorkout.goal_text}`
+                        : null,
                     selectedWorkout.priority ? `priority ${selectedWorkout.priority}` : null,
                   ].filter(Boolean).join(" · ")}
                 </div>
@@ -676,7 +690,7 @@ function EntryEditor({
             )}
             <div className="flex items-center gap-2">
               <Button variant="secondary" onClick={startEdit}>Edit</Button>
-              {kind === "workout" && <Button variant="ghost" onClick={askCoach}>Ask coach</Button>}
+              {(kind === "workout" || kind === "event") && <Button variant="ghost" onClick={askCoach}>Ask coach</Button>}
               {confirmingDelete ? (
                 <>
                   <Button variant="danger" size="sm" onClick={deleteWorkout}>Confirm delete</Button>
@@ -708,12 +722,20 @@ function EntryEditor({
                 </select>
               </div>
             )}
-            {(kind === "race" || kind === "travel" || kind === "other") && (
+            {(kind === "race" || kind === "event" || kind === "travel" || kind === "other") && (
               <div>
-                <label className="text-xs text-gray-500 mb-1 block">{kind === "race" ? "Race name" : "Label"}</label>
+                <label className="text-xs text-gray-500 mb-1 block">
+                  {kind === "race" ? "Race name" : kind === "event" ? "Event name" : "Label"}
+                </label>
                 <input
                   type="text" value={form.title}
-                  placeholder={kind === "race" ? "e.g. Fall Half Marathon" : "e.g. Flight to Denver"}
+                  placeholder={
+                    kind === "race"
+                      ? "e.g. Fall Half Marathon"
+                      : kind === "event"
+                        ? "e.g. Saturday Group Ride or Gran Fondo"
+                        : "e.g. Flight to Denver"
+                  }
                   onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
                   className={field}
                 />
@@ -767,6 +789,23 @@ function EntryEditor({
                 </div>
               </div>
             )}
+            {kind === "event" && (
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs text-gray-500 mb-1 block">Sport</label>
+                  <select value={form.sport} onChange={e => setForm(f => ({ ...f, sport: e.target.value }))} className={field}>
+                    {RACE_SPORTS.map(s => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs text-gray-500 mb-1 block">Priority (optional)</label>
+                  <select value={form.priority} onChange={e => setForm(f => ({ ...f, priority: e.target.value }))} className={field}>
+                    <option value="">—</option>
+                    {RACE_PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                </div>
+              </div>
+            )}
             {kind === "workout" && selectedWorkout?.structure && keepsStructure(form.workout_type) && (
               <label className="flex items-center gap-2 text-xs text-gray-400">
                 <input
@@ -801,7 +840,7 @@ function EntryEditor({
                 />
               </div>
               )}
-              {kind === "workout" && (
+              {(kind === "workout" || kind === "event") && (
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Duration (min)</label>
                 <input
@@ -819,7 +858,7 @@ function EntryEditor({
                 )}
               </div>
               )}
-              {kind === "workout" && (
+              {(kind === "workout" || kind === "event") && (
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Intensity</label>
                 <select
@@ -878,7 +917,7 @@ function EntryEditor({
                 onClick={() => { setEditMode(false); if (!selectedWorkout) onCancelNew(); }}
               >Cancel</Button>
             </div>
-            {kind === "workout" && (
+            {(kind === "workout" || kind === "event") && (
               <WhatIfPanel
                 ops={whatIfOps(selectedWorkout, currentBody())}
                 reloadPlan={reloadPlan}

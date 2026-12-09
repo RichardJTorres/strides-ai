@@ -192,6 +192,18 @@ export function buildEntryBody(
       notes,
     });
     if (ctx.existing) body.result_activity_id = form.result_activity_id ? Number(form.result_activity_id) : null;
+  } else if (kind === "event") {
+    Object.assign(body, {
+      title: form.title.trim() || "Event",
+      sport: form.sport,
+      priority: form.priority || null,
+      distance_km: ctx.kmFromInput(form.distance),
+      elevation_m: ctx.mFromInput(form.elevation),
+      duration_min: form.duration_min ? parseInt(form.duration_min) : null,
+      intensity: form.intensity || null,
+      route_url: form.sport !== "other" && form.route_url ? form.route_url : null,
+      notes,
+    });
   } else if (kind === "travel" || kind === "other") {
     Object.assign(body, { title: form.title.trim() || null, notes });
   } else {
