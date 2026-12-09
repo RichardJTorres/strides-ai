@@ -189,14 +189,18 @@ def _normalize_entry_data(data: dict, creating: bool) -> dict:
         else:
             data["kind"] = kinds.KIND_WORKOUT
     kind = data.get("kind")
-    if kind in (kinds.KIND_RACE, kinds.KIND_REST):
+    if kind in (kinds.KIND_RACE, kinds.KIND_EVENT, kinds.KIND_REST):
         data.pop("workout_type", None)
     if kind == kinds.KIND_REST:
         for key in ("intensity", "distance_km", "elevation_m", "duration_min", "structure"):
             data.pop(key, None)
     if "description" in data:
         text = data.pop("description")
-        target = {kinds.KIND_WORKOUT: "objective", kinds.KIND_RACE: "title"}.get(kind, "notes")
+        target = {
+            kinds.KIND_WORKOUT: "objective",
+            kinds.KIND_RACE: "title",
+            kinds.KIND_EVENT: "title",
+        }.get(kind, "notes")
         data.setdefault(target, text)
     return data
 
@@ -640,9 +644,9 @@ def analyze_workout_nutrition(
     units: UnitSystem = Depends(get_units),
 ):
     workout = _entry_or_404(session, entry_id)
-    if workout["kind"] not in (kinds.KIND_WORKOUT, kinds.KIND_RACE):
+    if workout["kind"] not in (kinds.KIND_WORKOUT, kinds.KIND_RACE, kinds.KIND_EVENT):
         raise HTTPException(
-            status_code=400, detail="Nutrition advice applies to workouts and races"
+            status_code=400, detail="Nutrition advice applies to workouts, races and events"
         )
 
     mode = getattr(request.app.state, "mode", "running")

@@ -27,7 +27,7 @@ def _delete(*entry_ids):
 
 def test_get_calendar_prefs_default(tmp_db):
     prefs = db.get_calendar_prefs()
-    assert prefs == {"blocked_days": [], "races": []}
+    assert prefs == {"blocked_days": [], "races": [], "events": []}
 
 
 def test_save_and_get_calendar_prefs_blocked_days(tmp_db):
@@ -57,6 +57,31 @@ def test_save_and_get_calendar_prefs_races(tmp_db):
     race = prefs["races"][0]
     assert race["name"] == "Chicago Marathon" and race["target_time"] == "3:30:00"
     assert race["priority"] == "A" and race["sport"] == "run"
+
+
+def test_save_and_get_calendar_prefs_events(tmp_db):
+    db.apply_calendar_changes(
+        [
+            {
+                "op": "create",
+                "kind": "event",
+                "date": "2025-10-18",
+                "title": "Saturday Group Ride",
+                "sport": "ride",
+                "distance_km": 90.0,
+                "duration_min": 180,
+                "intensity": "moderate",
+                "priority": "B",
+            }
+        ]
+    )
+    prefs = db.get_calendar_prefs()
+    assert prefs["races"] == []
+    assert len(prefs["events"]) == 1
+    ev = prefs["events"][0]
+    assert ev["name"] == "Saturday Group Ride"
+    assert ev["sport"] == "ride" and ev["priority"] == "B"
+    assert ev["distance_km"] == 90.0 and ev["duration_min"] == 180 and ev["intensity"] == "moderate"
 
 
 def test_save_calendar_prefs_overwrites(tmp_db):

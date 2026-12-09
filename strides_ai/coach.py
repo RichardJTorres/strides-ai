@@ -330,6 +330,11 @@ def plan_row_text(
         if w.get("priority"):
             bits.append(f"priority {w['priority']}")
         row += f"\n{'':10s}   race: " + ", ".join(bits)
+    elif w.get("kind") == "event":
+        bits = [w.get("title") or "Event"]
+        if w.get("priority"):
+            bits.append(f"priority {w['priority']}")
+        row += f"\n{'':10s}   event: " + ", ".join(bits)
     row += entry_label_line(w)
     structure = structure_from_json(w.get("structure_json"))
     if structure:
@@ -423,6 +428,19 @@ def race_line(r: dict) -> str:
     return f"{r.get('name', 'Race')}{suffix}"
 
 
+def event_line(e: dict) -> str:
+    """An event from calendar prefs as "Name (ride, 180 min, moderate, priority B)"."""
+    extras = [e["sport"]] if e.get("sport") and e["sport"] != "other" else []
+    if e.get("duration_min"):
+        extras.append(f"{e['duration_min']} min")
+    if e.get("intensity"):
+        extras.append(e["intensity"])
+    if e.get("priority"):
+        extras.append(f"priority {e['priority']}")
+    suffix = f" ({', '.join(extras)})" if extras else ""
+    return f"{e.get('name', 'Event')}{suffix}"
+
+
 def _calendar_prefs_section() -> str:
     prefs = db.get_calendar_prefs()
     today_date = datetime.now().date()
@@ -430,8 +448,11 @@ def _calendar_prefs_section() -> str:
     races = sorted(
         (r for r in prefs.get("races", []) if r.get("date", "") >= today), key=lambda r: r["date"]
     )
+    events = sorted(
+        (e for e in prefs.get("events", []) if e.get("date", "") >= today), key=lambda e: e["date"]
+    )
     blocked = sorted(d for d in prefs.get("blocked_days", []) if d >= today)
-    if not races and not blocked:
+    if not races and not events and not blocked:
         return ""
     lines = []
     if races:
@@ -439,6 +460,11 @@ def _calendar_prefs_section() -> str:
         for r in races:
             when = f"{fmt_day(r['date'])}, {days_away(r['date'], today_date)}"
             lines.append(f"  - {when}: {race_line(r)}")
+    if events:
+        lines.append("Upcoming events (non-race commitments — train toward or work around them):")
+        for e in events:
+            when = f"{fmt_day(e['date'])}, {days_away(e['date'], today_date)}"
+            lines.append(f"  - {when}: {event_line(e)}")
     if blocked:
         lines.append("Blocked-out days (do not schedule workouts on these dates):")
         lines.extend(f"  - {fmt_day(d)}" for d in blocked)

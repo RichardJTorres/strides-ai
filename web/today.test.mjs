@@ -201,4 +201,22 @@ test('buildPromptStarters handles multi-workout days, blocked days, streak-at-ri
   });
   assert.ok(!blocked.some((s) => s.id === 'plan-today'));
   assert.ok(blocked.some((s) => s.id === 'adjust-week'));
+
+  const eventDay = today.buildPromptStarters({
+    mode: 'cycling',
+    todayStr: '2026-06-15',
+    todayEntries: [{ id: 20, date: '2026-06-15', kind: 'event', workout_type: 'Cycling Event', title: 'Saturday Club Ride' }],
+    recentActivity: null,
+    nextRace: null,
+    conflicts: [],
+  });
+  assert.ok(eventDay.some((s) => s.id === 'today-event' && s.draft.includes('Saturday Club Ride')));
+  assert.ok(!eventDay.some((s) => s.id === 'plan-today'));
+  assert.equal(
+    today.findNextPlannedSession(
+      [{ id: 21, date: '2026-06-16', kind: 'event', workout_type: 'Cycling Event', title: 'Gran Fondo' }],
+      '2026-06-15',
+    )?.id,
+    21,
+  );
 });

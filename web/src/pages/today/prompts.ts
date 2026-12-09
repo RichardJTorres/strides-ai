@@ -136,10 +136,10 @@ export function loadZone(
   return { label: "Optimal", tone: "success", colorClass: "text-green-400" };
 }
 
-/** Earliest planned workout or race strictly after `todayStr`, for rest-day / empty previews. */
+/** Earliest planned workout, race, or event strictly after `todayStr`, for rest-day / empty previews. */
 export function findNextPlannedSession(entries: Entry[], todayStr: string): Entry | null {
   const upcoming = entries
-    .filter((e) => e.date > todayStr && (e.kind === "workout" || e.kind === "race"))
+    .filter((e) => e.date > todayStr && (e.kind === "workout" || e.kind === "race" || e.kind === "event"))
     .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
   return upcoming[0] ?? null;
 }
@@ -221,8 +221,9 @@ export function buildPromptStarters(ctx: PromptContext): PromptStarter[] {
     return starters.slice(0, 4);
   }
 
-  // 2. Today's planned race or workout (cardio modes)
+  // 2. Today's planned race, event, or workout (cardio modes)
   const todayRace = ctx.todayEntries.find((e) => e.kind === "race");
+  const todayEvent = ctx.todayEntries.find((e) => e.kind === "event");
   const todayWorkouts = ctx.todayEntries.filter((e) => e.kind === "workout");
   const isEntryDone = (entry: Entry) => {
     const status = ctx.todayCompliance?.[entry.id]?.status;
@@ -237,6 +238,14 @@ export function buildPromptStarters(ctx: PromptContext): PromptStarter[] {
       label: `Race-day tips for ${shortenName(title, 22)}`,
       subtitle: "Pacing, fueling & cues",
       draft: `I'm racing ${title} today. Any final pacing, fueling, or strategy tips?`,
+    });
+  } else if (todayEvent) {
+    const title = todayEvent.title?.trim() || todayEvent.workout_type || "today's event";
+    push({
+      id: "today-event",
+      label: `Tips for ${shortenName(title, 24)}`,
+      subtitle: "Pacing, fueling & approach",
+      draft: `I have ${title} today. Any pacing, fueling, or approach cues?`,
     });
   } else if (pendingWorkout) {
     push({

@@ -1,9 +1,10 @@
 import type { Dispatch, MouseEvent, MutableRefObject, SetStateAction } from "react";
 
-export type EntryKind = "workout" | "race" | "rest" | "travel" | "other";
+export type EntryKind = "workout" | "race" | "event" | "rest" | "travel" | "other";
 
-/** One thing on the calendar (GET /api/calendar/entries): an entry flattened with its workout or
- *  race detail. `workout_type` is the display label ("Easy Run", "Running Race", "Rest", ...). */
+/** One thing on the calendar (GET /api/calendar/entries): an entry flattened with its workout,
+ *  race or event detail. `workout_type` is the display label ("Easy Run", "Running Race",
+ *  "Cycling Event", "Rest", ...). */
 export interface Entry {
   id: number;
   date: string;
@@ -91,9 +92,21 @@ export interface Race {
   priority?: string | null;
 }
 
+export interface CalendarEvent {
+  id?: number;
+  date: string;
+  name: string;
+  sport?: string | null;
+  priority?: string | null;
+  distance_km?: number | null;
+  duration_min?: number | null;
+  intensity?: string | null;
+}
+
 export interface Prefs {
   blocked_days: string[];
   races: Race[];
+  events?: CalendarEvent[];
 }
 
 export interface GeneratedWorkout {
@@ -142,6 +155,7 @@ export interface TrainingState {
   };
   constraints?: {
     races: Race[];
+    events?: CalendarEvent[];
     blocked_days: string[];
     next_race: { name: string; date: string; days_out: number } | null;
   };

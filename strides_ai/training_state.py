@@ -178,6 +178,16 @@ def _is_race_type(workout_type: Optional[str]) -> bool:
     return "race" in (workout_type or "").lower()
 
 
+def is_race_week_entry(p: dict) -> bool:
+    """Whether a calendar entry marks its week as a race/peak-event week (suppressing ramp flags
+    and labeling a low taper week as 'race'). Routine events (priority B, C, or unset) do not."""
+    return (
+        p.get("kind") == "race"
+        or _is_race_type(p.get("workout_type"))
+        or (p.get("kind") == "event" and p.get("priority") == "A")
+    )
+
+
 def _planned_hours(p: dict) -> Optional[float]:
     """Planned moving time in hours: `duration_min`, or a race's goal time. None when unknown."""
     minutes = p.get("duration_min")
@@ -386,6 +396,10 @@ def build_training_state(
         (r for r in prefs.get("races", []) if (r.get("date") or "") >= today.isoformat()),
         key=lambda r: r["date"],
     )
+    events = sorted(
+        (e for e in prefs.get("events", []) if (e.get("date") or "") >= today.isoformat()),
+        key=lambda e: e["date"],
+    )
     blocked = sorted(d for d in prefs.get("blocked_days", []) if d >= today.isoformat())
     next_race = None
     if races:
@@ -395,7 +409,12 @@ def build_training_state(
             "date": r["date"],
             "days_out": (date.fromisoformat(r["date"]) - today).days,
         }
-    constraints = {"races": races, "blocked_days": blocked, "next_race": next_race}
+    constraints = {
+        "races": races,
+        "events": events,
+        "blocked_days": blocked,
+        "next_race": next_race,
+    }
 
     daily_actual: dict[date, float] = defaultdict(float)
     for a in acts:
@@ -471,10 +490,10 @@ def build_training_state(
     start = cm if history_start is None else min(max(first_week, history_start), cm)
     series_starts = [wk for wk in week_starts if wk >= start]
 
-    def weeks_of(kinds: tuple[str, ...], race_types: bool = False) -> frozenset[date]:
+    def weeks_of(predicate) -> frozenset[date]:
         out = set()
         for p in plan_rows:
-            if p.get("kind") in kinds or (race_types and _is_race_type(p.get("workout_type"))):
+            if predicate(p):
                 try:
                     out.add(monday_of(date.fromisoformat(p.get("date") or "")))
                 except ValueError:
@@ -484,8 +503,8 @@ def build_training_state(
     series_vols = [(wk, volume(wk)) for wk in series_starts]
     series = week_series(
         series_vols,
-        travel_weeks=weeks_of(("travel",)),
-        race_weeks=weeks_of(("race",), race_types=True),
+        travel_weeks=weeks_of(lambda p: p.get("kind") == "travel"),
+        race_weeks=weeks_of(is_race_week_entry),
         # A future week with nothing planned yet is not a zero week: it has no ramp to report.
         unplanned_weeks=frozenset(wk for wk, v in series_vols if wk > cm and v == 0),
     )
@@ -678,6 +697,8 @@ CHANGE_KEYS = frozenset({"create", "update", "delete"})
 _UPDATE_FIELDS = (
     "date",
     "workout_type",
+    "sport",
+    "priority",
     "distance_km",
     "duration_min",
     "structure",
@@ -713,6 +734,7 @@ def changes_from_ops(ops: list[dict], plan_rows: list[dict]) -> dict:
                     "workout_type": display_type(
                         entry_kind, op.get("workout_type"), op.get("sport")
                     ),
+                    "priority": op.get("priority"),
                     "distance_km": op.get("distance_km"),
                     "duration_min": op.get("duration_min"),
                     "structure": op.get("structure"),
@@ -847,6 +869,8 @@ def apply_changes(plan_rows: list[dict], changes: dict) -> list[dict]:
         if u.get("id") in by_id:
             merged = by_id[u["id"]]
             merged.update({k: v for k, v in u.items() if k != "id"})
+            if "sport" in u and merged.get("kind") in ("race", "event"):
+                merged["workout_type"] = display_type(merged["kind"], None, merged.get("sport"))
             _normalize_planned_structure(merged)
     created = []
     for w in changes.get("create") or []:
@@ -856,6 +880,7 @@ def apply_changes(plan_rows: list[dict], changes: dict) -> list[dict]:
                     "date": w["date"],
                     "kind": w.get("kind", "workout"),
                     "workout_type": w.get("workout_type", "Workout"),
+                    "priority": w.get("priority"),
                     "distance_km": w.get("distance_km"),
                     "duration_min": w.get("duration_min"),
                     "structure": w.get("structure", w.get("structure_json")),

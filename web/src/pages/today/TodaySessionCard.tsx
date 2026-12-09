@@ -67,8 +67,9 @@ function PlannedEntryBlock({ entry, todayStr, compliance, matchedActivity, onUpd
 
   const isWorkout = entry.kind === "workout";
   const isRace = entry.kind === "race";
-  const canHaveNutrition = (isWorkout || isRace) && entry.workout_type !== "Yoga";
-  const canHaveRoute = isRace
+  const isEvent = entry.kind === "event";
+  const canHaveNutrition = (isWorkout || isRace || isEvent) && entry.workout_type !== "Yoga";
+  const canHaveRoute = (isRace || isEvent)
     ? (entry.sport ?? "run") !== "other"
     : isWorkout && ROUTE_CAPABLE_WORKOUT_TYPES.has(entry.workout_type);
   const hasStructure = Boolean(entry.structure || entry.structure_text);
@@ -117,7 +118,7 @@ function PlannedEntryBlock({ entry, todayStr, compliance, matchedActivity, onUpd
   }
 
   function handleAskCoach() {
-    const label = isRace ? entry.title || entry.workout_type : entry.workout_type;
+    const label = isRace || isEvent ? entry.title || entry.workout_type : entry.workout_type;
     const isCompleted =
       Boolean(matchedActivity) ||
       compliance?.status === "completed" ||
@@ -127,7 +128,9 @@ function PlannedEntryBlock({ entry, todayStr, compliance, matchedActivity, onUpd
       ? `How did today's ${label} go compared with the plan, and should anything change for the rest of this week?`
       : isRace
         ? `I have ${label} today. Any final pacing, fueling, or mindset cues?`
-        : `Tell me about today's planned ${label}: what is the goal, and how should I pace and fuel it?`;
+        : isEvent
+          ? `I have ${label} today. Any pacing, fueling, or approach cues?`
+          : `Tell me about today's planned ${label}: what is the goal, and how should I pace and fuel it?`;
     try {
       sessionStorage.setItem(PENDING_CHAT_DRAFT_KEY, draft);
     } catch { /* best-effort */ }
@@ -148,9 +151,11 @@ function PlannedEntryBlock({ entry, todayStr, compliance, matchedActivity, onUpd
   const colorCls = WORKOUT_COLORS[entry.workout_type] ?? FALLBACK_WORKOUT_COLOR;
   const heading = isRace
     ? `🏁 ${entry.title || "Race"}`
-    : isWorkout || entry.kind === "rest"
-      ? entry.workout_type
-      : entry.title || entry.workout_type;
+    : isEvent
+      ? `★ ${entry.title || "Event"}`
+      : isWorkout || entry.kind === "rest"
+        ? entry.workout_type
+        : entry.title || entry.workout_type;
 
   const goalLabel = (entry.goal_time_s ? formatGoalTime(entry.goal_time_s) : null) || entry.goal_text || null;
   const verdictStyle = routeAnalysis
@@ -411,8 +416,12 @@ export default function TodaySessionCard({
   const theme = useTheme();
   const units = useUnits();
 
-  const activeTraining = todayEntries.filter((e) => e.kind === "workout" || e.kind === "race");
-  const nonTraining = todayEntries.filter((e) => e.kind !== "workout" && e.kind !== "race");
+  const activeTraining = todayEntries.filter(
+    (e) => e.kind === "workout" || e.kind === "race" || e.kind === "event",
+  );
+  const nonTraining = todayEntries.filter(
+    (e) => e.kind !== "workout" && e.kind !== "race" && e.kind !== "event",
+  );
 
   function planWithCoach() {
     try {
@@ -516,7 +525,9 @@ export default function TodaySessionCard({
                 <span className="text-sm font-medium text-gray-200">
                   {nextPlanned.kind === "race"
                     ? `🏁 ${nextPlanned.title || "Race"}`
-                    : nextPlanned.workout_type}
+                    : nextPlanned.kind === "event"
+                      ? `★ ${nextPlanned.title || "Event"}`
+                      : nextPlanned.workout_type}
                 </span>
                 <span className="text-xs text-gray-400">
                   {[

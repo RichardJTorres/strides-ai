@@ -1,8 +1,8 @@
 """Calendar preferences and calendar-entry CRUD.
 
-An *entry* is one thing on the calendar (``kind``: workout, race, rest, travel, other); workout and
-race entries own a detail row. Several entries may share a date. Every write goes through this
-module so the invariants hold in one place:
+An *entry* is one thing on the calendar (``kind``: workout, race, event, rest, travel, other);
+workout, race and event entries own a detail row. Several entries may share a date. Every write
+goes through this module so the invariants hold in one place:
 
 - entry + detail are written in one transaction; ``kind`` never changes after create;
 - at most one *scored* workout per sport group per date (so one activity can never be credited
@@ -20,6 +20,7 @@ from datetime import date as date_cls, timedelta
 from sqlmodel import Session, select
 
 from ..kinds import (
+    KIND_EVENT,
     KIND_RACE,
     KIND_REST,
     KIND_WORKOUT,
@@ -33,7 +34,14 @@ from ..kinds import (
 )
 from ..workout_structure import structure_for_type, structure_to_json, total_seconds
 from . import mutations
-from .models import CalendarEntry, CalendarPref, ChangeRequest, RaceDetail, WorkoutDetail
+from .models import (
+    CalendarEntry,
+    CalendarPref,
+    ChangeRequest,
+    EventDetail,
+    RaceDetail,
+    WorkoutDetail,
+)
 
 
 class EntryError(ValueError):
@@ -48,11 +56,12 @@ class EntryNotFound(EntryError):
 
 
 def get_prefs(session: Session) -> dict:
-    """Blocked days plus ``races`` derived from race entries (the single source of races)."""
+    """Blocked days plus ``races`` and ``events`` derived from calendar entries."""
     row = session.get(CalendarPref, 1)
     return {
         "blocked_days": json.loads(row.blocked_days) if row else [],
         "races": get_races(session),
+        "events": get_events(session),
     }
 
 
@@ -86,6 +95,15 @@ _RACE_FIELDS = (
     "result_activity_id",
     "result_time_s",
 )
+_EVENT_FIELDS = (
+    "sport",
+    "distance_km",
+    "elevation_m",
+    "duration_min",
+    "intensity",
+    "priority",
+    "route_url",
+)
 _CACHE_FIELDS = (
     "nutrition_json",
     "route_analysis_json",
@@ -95,12 +113,17 @@ _CACHE_FIELDS = (
 )
 
 
-def _flat(entry: CalendarEntry, workout: WorkoutDetail | None, race: RaceDetail | None) -> dict:
+def _flat(
+    entry: CalendarEntry,
+    workout: WorkoutDetail | None,
+    race: RaceDetail | None,
+    event: EventDetail | None = None,
+) -> dict:
     """The flattened row older consumers expect, plus ``id`` and ``kind``.
 
-    ``workout_type`` is the legacy display string (races read "Running Race", rest "Rest") and
-    ``description`` is what the old model stored there: the objective for a workout, the name for
-    a race, the notes for rest.
+    ``workout_type`` is the legacy display string (races read "Running Race", events read
+    "Cycling Event", rest "Rest") and ``description`` is what the old model stored there: the
+    objective for a workout, the name for a race or event, the notes for rest.
     """
     row: dict = {
         "id": entry.id,
@@ -136,9 +159,11 @@ def _flat(entry: CalendarEntry, workout: WorkoutDetail | None, race: RaceDetail 
     if race is not None:
         row.update(race.model_dump(exclude={"entry_id"}))
         row["description"] = entry.title
-    row["workout_type"] = display_type(
-        entry.kind, workout.workout_type if workout else None, race.sport if race else None
-    )
+    if event is not None:
+        row.update(event.model_dump(exclude={"entry_id"}))
+        row["description"] = entry.title
+    sport = race.sport if race else (event.sport if event else None)
+    row["workout_type"] = display_type(entry.kind, workout.workout_type if workout else None, sport)
     if entry.kind == KIND_REST:
         row["intensity"] = "rest"
     return row
@@ -155,7 +180,11 @@ def _load(session: Session, entries: list[CalendarEntry]) -> list[dict]:
     races = {
         r.entry_id: r for r in session.exec(select(RaceDetail).where(RaceDetail.entry_id.in_(ids)))
     }
-    return [_flat(e, workouts.get(e.id), races.get(e.id)) for e in entries]
+    events = {
+        ev.entry_id: ev
+        for ev in session.exec(select(EventDetail).where(EventDetail.entry_id.in_(ids)))
+    }
+    return [_flat(e, workouts.get(e.id), races.get(e.id), events.get(e.id)) for e in entries]
 
 
 def get_plan_rows(
@@ -186,6 +215,27 @@ def get_races(session: Session) -> list[dict]:
                 "target_time": format_goal(r["goal_time_s"]) or r["goal_text"],
                 "sport": r["sport"],
                 "priority": r["priority"],
+            }
+        )
+    return out
+
+
+def get_events(session: Session) -> list[dict]:
+    """Event entries as ``{id, date, name, sport, priority, distance_km, duration_min, intensity}``."""
+    out = []
+    for r in get_plan_rows(session):
+        if r["kind"] != KIND_EVENT:
+            continue
+        out.append(
+            {
+                "id": r["id"],
+                "date": r["date"],
+                "name": (r["title"] or "").strip() or "Event",
+                "sport": r["sport"],
+                "priority": r["priority"],
+                "distance_km": r["distance_km"],
+                "duration_min": r["duration_min"],
+                "intensity": r["intensity"],
             }
         )
     return out
@@ -293,6 +343,16 @@ def _normalize_race(fields: dict) -> dict:
     return out
 
 
+def _normalize_event(fields: dict) -> dict:
+    out = {k: fields.get(k) for k in _EVENT_FIELDS}
+    out["sport"] = out["sport"] or "other"
+    if out["sport"] not in RACE_SPORTS:
+        raise EntryError(f"Unknown event sport: {out['sport']!r}")
+    if out["priority"] is not None and out["priority"] not in RACE_PRIORITIES:
+        raise EntryError(f"Event priority must be one of {', '.join(RACE_PRIORITIES)}")
+    return out
+
+
 # ── Writing (no commit; callers commit) ───────────────────────────────────────────
 
 
@@ -301,11 +361,11 @@ def _create(session: Session, data: dict) -> int:
     if kind not in KINDS:
         raise EntryError(f"Unknown entry kind: {kind!r}")
     date = _check_date(data.get("date"))
-    detail_keys = set(_WORKOUT_FIELDS) | set(_RACE_FIELDS) | {"structure"}
+    detail_keys = set(_WORKOUT_FIELDS) | set(_RACE_FIELDS) | set(_EVENT_FIELDS) | {"structure"}
     if kind not in KINDS_WITH_DETAIL and detail_keys & {
         k for k, v in data.items() if v is not None
     }:
-        raise EntryError(f"A {kind} entry has no workout or race fields")
+        raise EntryError(f"A {kind} entry has no workout, race or event fields")
 
     entry = CalendarEntry(date=date, kind=kind, title=data.get("title"), notes=data.get("notes"))
     session.add(entry)
@@ -321,6 +381,11 @@ def _create(session: Session, data: dict) -> int:
     elif kind == KIND_RACE:
         fields = _normalize_race(data)
         detail = RaceDetail(entry_id=entry.id, **fields)
+        detail.inputs_hash = inputs_hash({**fields, "kind": kind, "title": entry.title})
+        session.add(detail)
+    elif kind == KIND_EVENT:
+        fields = _normalize_event(data)
+        detail = EventDetail(entry_id=entry.id, **fields)
         detail.inputs_hash = inputs_hash({**fields, "kind": kind, "title": entry.title})
         session.add(detail)
     session.flush()
@@ -384,6 +449,18 @@ def _update(session: Session, entry_id: int, patch: dict) -> None:
             setattr(detail, k, v)
         _refresh_caches(detail, before, {**fields, "kind": entry.kind, "title": entry.title})
         session.add(detail)
+    elif entry.kind == KIND_EVENT:
+        detail = session.get(EventDetail, entry_id)
+        before = detail.inputs_hash or inputs_hash(
+            {**detail.model_dump(), "kind": entry.kind, "title": title_before}
+        )
+        merged = detail.model_dump(exclude={"entry_id"})
+        merged.update({k: v for k, v in patch.items() if k in _EVENT_FIELDS})
+        fields = _normalize_event(merged)
+        for k, v in fields.items():
+            setattr(detail, k, v)
+        _refresh_caches(detail, before, {**fields, "kind": entry.kind, "title": entry.title})
+        session.add(detail)
     session.flush()
 
 
@@ -391,11 +468,13 @@ def _delete(session: Session, entry_id: int) -> None:
     entry = session.get(CalendarEntry, entry_id)
     if entry is None:
         return
-    # Explicit, so correctness does not depend on the foreign-key pragma.
-    for model in (WorkoutDetail, RaceDetail):
+    # Explicit and flushed first, so correctness does not depend on the foreign-key pragma
+    # and SQLAlchemy never races ON DELETE CASCADE.
+    for model in (WorkoutDetail, RaceDetail, EventDetail):
         detail = session.get(model, entry_id)
         if detail is not None:
             session.delete(detail)
+    session.flush()
     session.delete(entry)
     session.flush()
 
@@ -520,7 +599,11 @@ def apply_changes(
 
 
 def _cache_row(session: Session, entry_id: int):
-    return session.get(WorkoutDetail, entry_id) or session.get(RaceDetail, entry_id)
+    return (
+        session.get(WorkoutDetail, entry_id)
+        or session.get(RaceDetail, entry_id)
+        or session.get(EventDetail, entry_id)
+    )
 
 
 def _stale(session: Session, row, entry_id: int, expected_hash: str | None) -> bool:

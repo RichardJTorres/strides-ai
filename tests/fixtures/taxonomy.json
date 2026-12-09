@@ -1,4 +1,12 @@
 {
+  "kinds": [
+    "workout",
+    "race",
+    "event",
+    "rest",
+    "travel",
+    "other"
+  ],
   "route_capable": [
     "Easy Ride",
     "Easy Run",
