@@ -13,32 +13,40 @@ the cloud, or any model you run locally with Ollama.
 
 ## Features
 
+- **Today dashboard.** Your landing view: today's planned session with inline nutrition, route
+  check and `.zwo` export, a countdown to your next race, current training load and plan streak,
+  your most recent activity with inline RPE (1–10) and notes, and context-aware prompt starters
+  for the coach.
 - **Coach chat.** A streaming conversation with a coach that sees your profile, your recent
   activities, your training load and your upcoming calendar. It can look up anything else in
   your history on its own (for example "my longest ride this year"). Each coaching mode keeps
   its own conversation.
-- **Training calendar.** Plan workouts, races, rest days and travel. Ask the coach to plan a
-  block, or use **Generate block** and review the proposal before it is saved. Planned workouts
-  are matched against your Strava activities, so each one shows as completed, shortened or
-  missed.
+- **Training calendar.** Plan workouts, races, events, rest days, travel and other entries. Ask
+  the coach to plan a block, use **Generate block** to review a proposal before saving, or run a
+  **"What if"** preview to see how an unsaved workout or event affects your load and guardrails
+  before applying it. Planned workouts are matched against your Strava activities, so each one
+  shows as completed, shortened or missed.
 - **Activity analysis.** Every synced activity gets computed metrics: HR zones, pace fade,
-  cardiac decoupling (only where it is meaningful), climbing ratio and an efficiency score,
-  plus a short rule-based summary. A **Deep Dive** asks the LLM for a full write-up of one
-  session.
-- **Analytics.** Charts for weekly volume, fitness and fatigue (CTL/ATL) and efficiency, an AI
-  **Insights** readout of the last four weeks, and a **Progress** view with your plan streak and
-  personal records.
+  cardiac decoupling and an efficiency score (both only where meaningful), and climbing ratio,
+  plus a short rule-based summary. Add notes (and RPE on Today), or run a **Deep Dive** for a
+  full LLM write-up of one session.
+- **Analytics.** Charts for weekly volume, fitness and fatigue (CTL/ATL) and performance, an AI
+  **Insights** readout of the last four weeks, and a **Progress** view with your plan streak,
+  personal records and month-by-month **Long-term progression**.
 - **Athlete profile and memories.** One profile (goals, availability, injuries, max HR,
   per-sport background) is shared by every mode. The coach saves facts it learns as
   **memories**, which you can edit, date or delete. It can also propose profile edits, and
   nothing is saved until you accept them.
-- **Planning helpers.** Nutrition advice per workout, route checks for Strava and RideWithGPS
-  routes, and `.zwo` export of structured indoor rides for Zwift.
+- **Planning helpers.** Nutrition advice per workout or event, route checks for Strava and
+  RideWithGPS routes (with automatic distance and elevation preview), and `.zwo` export of
+  structured indoor rides for Zwift.
 - **Coaching modes.** Running, Cycling, Hybrid (running and cycling) and Lifting (HEVY). The
-  mode chooses which activities the coach focuses on and how it talks about them.
+  mode chooses which activities the coach and analytics focus on and how the coach talks about
+  them.
 - **Metric or imperial.** Everything is stored once in SI units and converted for display and
   for the coach.
-- **Usage tracking.** Settings shows the tokens used and the estimated cost of every LLM call.
+- **Usage tracking.** Settings shows the tokens used and the estimated cost of every LLM call,
+  broken down by model, feature and day.
 
 ## Quick start
 
@@ -80,8 +88,9 @@ set so the Strava callback comes back to the server (see
 | Document | What it covers |
 |---|---|
 | [Getting Started](docs/getting-started.md) | Installing, configuring, connecting Strava, the first sync, troubleshooting |
-| [Tutorial](docs/tutorial.md) | The main workflows: chatting with the coach, building a plan, reviewing activities, tracking progress |
-| [CLAUDE.md](CLAUDE.md) | Detailed architecture notes for contributors (and for AI coding agents) |
+| [Tutorial](docs/tutorial.md) | The main workflows: Today dashboard, chatting with the coach, building a plan, reviewing activities, tracking progress |
+| [Deploying to Google Cloud](docs/deploy-gcp.md) | Running Strides AI on a free GCP `e2-micro` VM with Tailscale and automatic updates |
+| [CLAUDE.md](CLAUDE.md) | Detailed architecture notes for contributors and AI coding agents (see also [AGENTS.md](AGENTS.md)) |
 
 ## Configuration
 
@@ -104,12 +113,13 @@ All configuration is in `.env`. See [`.env.example`](.env.example) for a comment
 | `APP_PASSWORD` | On a server | Password for the login screen. Empty means no login, which is only safe on a machine nobody else can reach (see [Running it on a server](docs/getting-started.md#running-it-on-a-server)) |
 | `PUBLIC_URL` | On a server | The address you open the app at, e.g. `https://strides.example.com`. Sets the Strava callback (`PUBLIC_URL/api/strava/callback`) and makes the login cookie Secure. Empty: taken from each request |
 | `CORS_ORIGINS` | No | Comma-separated origins allowed to call the API from another origin. Default `http://localhost:5173` (the Vite dev server); empty disables CORS. The Docker image sets it empty, since it serves the UI itself. |
+| `API_DOCS` | No | Set to `true` to serve `/docs`, `/redoc` and `/openapi.json` (off by default) |
 
 ### LLM providers
 
 | Provider | Notes |
 |---|---|
-| **Claude** (default) | Key from the [Anthropic Console](https://console.anthropic.com). The cost estimates in Settings cover Claude models only. |
+| **Claude** (default) | Key from the [Anthropic Console](https://console.anthropic.com). Settings shows estimated USD costs for Claude models (`$0` for Ollama; `—` for Gemini and ChatGPT). |
 | **Gemini** | Key from [Google AI Studio](https://aistudio.google.com/apikey). |
 | **ChatGPT** | Key from the [OpenAI platform](https://platform.openai.com/api-keys). |
 | **Ollama** | No key. Run Ollama and pull a model that supports tool calling (for example `llama3.1` or `qwen2.5`). Small local models follow coaching instructions and tool calls much less reliably than the cloud models. |
@@ -152,7 +162,7 @@ strides_ai/
    ├── training_state.py              load (CTL/ATL), ramp, off weeks, capacity
    ├── coaching_principles.py         how the coach builds a block
    ├── compliance.py, progress.py     plan vs. actual, streak, records
-   ├── insights.py, plan_generation.py
+   ├── insights.py, plan_generation.py, what_if.py
    └── db/                            SQLModel + Alembic, SQLite in ~/.strides_ai
 ```
 
@@ -184,7 +194,7 @@ strides_ai/          Python package (FastAPI app, backends, analysis, db)
   sources/           Strava, HEVY, RideWithGPS / Strava routes
 alembic/             database migrations (run automatically on startup)
 web/src/             React frontend
-  pages/             one folder or file per tab (calendar/, profile/, charts/, Chat.tsx, …)
+  pages/             one folder or file per tab (today/, calendar/, profile/, charts/, Chat.tsx, …)
   ui/                shared components (Button, Modal, states, theme, api helpers)
   charts/, progress/ Analytics and streak/record components
 scripts/             context_report.py, replay_chat.py (developer tools)

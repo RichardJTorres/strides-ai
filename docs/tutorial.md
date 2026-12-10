@@ -19,14 +19,17 @@ running, your activities are synced and your profile has at least a goal and you
 
 ## 1. A tour of the app
 
-The sidebar (or the bottom bar on a phone) has these tabs:
+The sidebar has these tabs (on a phone, the bottom bar shows **Today**, **Coach**,
+**Activities**, **Calendar** — without Calendar in Lifting mode — and a **More** menu for the
+rest):
 
 | Tab | What it's for |
 |---|---|
+| **Today** | Your landing dashboard: today's plan (with inline nutrition, route check and `.zwo` export), next race countdown, training load and streak, most recent activity (with inline RPE and notes), and coach prompt starters. |
 | **Coach** | Chat with your coach. Each mode has its own conversation. |
-| **Activities** | Your synced activities with computed metrics, notes and Deep Dives. |
-| **Analytics** | **Insights**, **Progress** (streak and records), **Training Load** and **Performance** charts. |
-| **Calendar** | Your plan: workouts, races, rest, travel and blocked days, compared with what you actually did. |
+| **Activities** | Your synced activities (titled **Sessions** in Lifting mode) with computed metrics, notes and Deep Dives. |
+| **Analytics** | **Insights**, **Progress** (streak, records and monthly progression), **Training Load** and **Performance** charts. |
+| **Calendar** | Your plan: workouts, races, events, rest days, travel and other entries, compared with what you actually did. |
 | **Profile** | Your athlete profile, shared by every mode. |
 | **Memories** | Facts the coach has saved about you. |
 | **Settings** | Mode, units, week start, coach voice, LLM provider, sync, usage. |
@@ -39,9 +42,9 @@ The current mode is shown under the "Strides AI" title and sets the accent colou
 | Depends on the mode | Shared by every mode |
 |---|---|
 | Chat history | Profile |
-| Activities list and Analytics charts | Calendar (always shows every sport) |
-| Which profile disciplines the coach reads in full | Memories |
-| The coach's sport focus | Streak and records |
+| Analytics charts (and the **Mode Only** toggle on Activities) | Calendar (always shows every sport) |
+| Which profile disciplines the coach reads in full | Activities list (all sports by default) |
+| The coach's sport focus | Memories, streak and records |
 
 ---
 
@@ -81,6 +84,10 @@ Tips:
   appears at the top when there's more history.
 - You can leave the page while the coach replies: the reply keeps going on the server, and a
   dot on the **Coach** tab tells you when it's ready.
+- If you set a personal record in the last 14 days, a banner at the top of the chat highlights it
+  with a link to **See records**.
+- The **Today** tab also offers context-aware **Ask Your Coach** prompt starters that pre-fill a
+  draft here (nothing is sent until you send it).
 
 ### What the coach can change
 
@@ -112,20 +119,25 @@ Two buttons sit in the message box:
 
 ## 3. Look at an activity and discuss it
 
-Open **Activities**. Filter by type or date range at the top, and click a row to open its
+Open **Activities**. By default it shows all synced activities across sports; toggle **Mode
+Only** (in Running, Cycling or Lifting mode) to filter to the current mode, or filter by name,
+type, date range (and minimum distance when **Mode Only** is active). Click a row to open its
 detail panel.
 
 The panel shows:
 
 - **Analysis Summary.** The rule-based one-paragraph summary.
-- **Computed Metrics.** Badges for pace fade, cardiac decoupling, efficiency score and
-  climbing. Hover a badge for its definition. Decoupling reads `n/a` when it isn't meaningful
-  (rides, hilly runs, activities under 20 minutes).
+- **Computed Metrics.** Tiles for cardiac decoupling, effort efficiency, pace fade, cadence,
+  climbing ratio (and an HR reliability mismatch flag, if detected), each with an inline
+  explanation. Decoupling reads `n/a` for rides, hilly runs and activities under 20 minutes;
+  efficiency reads `n/a` for rides and hilly runs.
 - **HR Zone Distribution.**
 - **Planned.** The calendar workout this activity was matched to, with a link to **Open in
   Calendar →**.
 - **Personal record** badges, if the activity set one.
 - **Your Notes.** How you felt, the weather, what you were going for. The Deep Dive reads them.
+  For your most recent activity, you can also log **RPE (1–10)** and notes directly on the
+  **Today** tab.
 
 ### Run a Deep Dive
 
@@ -135,7 +147,7 @@ The panel shows:
 3. You get a multi-paragraph analysis of pacing, heart-rate drift, cadence and climbing,
    judged against the workout you had planned that day, with practical notes for next time.
 
-The report is saved. Click **Regenerate** under it to produce a fresh one.
+The report is saved. Click **Regenerate** in the Deep Dive header to produce a fresh one.
 
 ### Take it to the coach
 
@@ -158,8 +170,13 @@ Races drive everything the coach plans, so add them before you ask for a plan.
    - **A**: the goal race of the season
    - **B**: important, but not one to taper fully for
    - **C**: a training race or tune-up
-4. Optionally paste a Strava or RideWithGPS **route URL**.
+4. Optionally paste a Strava or RideWithGPS **route URL** — distance and elevation are
+   previewed and filled in automatically.
 5. **Save**.
+
+For non-race events (like an organized gran fondo or group century), choose **Event** instead:
+it supports optional A/B/C priority (priority **A** marks a race/peak-event week), distance,
+elevation, duration, route checks and nutrition, and still allows other workouts on the same day.
 
 A goal time also helps the load figures: the app counts a race by its goal time, and a race
 without one leaves that week's planned load reading low.
@@ -215,7 +232,8 @@ Use this to adjust a plan or to plan with some back and forth.
 The coach writes directly to the calendar. Each change it makes is applied as one atomic set,
 and the reply ends with **Calendar updated** and a link. Each change is checked. A
 change is refused outright, with nothing saved, if it puts a workout on a blocked day or a race
-day, or two scored workouts of the same sport on one day. A sharp jump against your recent
+day (a short easy shakeout of 45 minutes or less on race day is allowed as an advisory note), or
+two scored workouts of the same sport on one day. A sharp jump against your recent
 normal weeks, a fourth loading week without a down week, or a run much longer than your
 longest of the last 30 days is saved, but comes back to the coach as an advisory note. The
 coach keeps the plan when your proven level supports it and says why, or adjusts it. These
@@ -240,19 +258,27 @@ changes. *Chat* for edits and when you want to discuss the plan.
   and their **Ratio** (context, not a limit). Load is measured in **hours of moving time**: all
   sports in Hybrid mode; in Running or Cycling mode, that sport plus cross-training and strength.
 - Each week's box shows its **ramp** against your recent normal weeks, for example *−12% vs
-  recent*. A travel week, race-taper week or unusually low week shows **off** instead and is
-  left out of the comparison; it counts as a down week.
+  recent*. A travel week, race-taper week or unusually low week shows **off · travel**,
+  **off · race** or **off · low** instead and is left out of the comparison; it counts as a down
+  week.
 - The **streak strip** shows your current plan streak.
 
 ### Editing
 
-- **Add:** click a day and choose Workout, Race, Rest, Travel or Other. (On a day that already
-  has entries, click **+ Add** first.)
+- **Add:** click a day and choose **Workout**, **Race**, **Event**, **Rest day**, **Travel** or
+  **Other**. (On a day that already has entries, click **+ Add** first.) When adding **Travel**,
+  you can set an **Ends on** date for a multi-day trip and tick **No training these days** to
+  block those dates at the same time.
+- **Bulk range actions:** click a start day and **Shift-click** an end day to **Generate plan
+  for selection**, **Add/Remove travel**, or **Block/Unblock days** across the whole range.
 - **Edit or delete:** click the entry in the day panel, then **Edit** or **Delete**.
 - **Move:** drag an entry to another day.
-- **Ask coach** (workouts): opens the chat with a drafted question. For an upcoming workout it
-  asks what the session is for. For a done one it asks how it went against the plan, with the
-  matched activity attached. Edit the draft or send it as is.
+- **Preview with "What if":** while adding or editing a **Workout** or **Event**, click **What
+  if I do this?** (with an optional question) to see the exact load, ramp and guardrail diff
+  without saving, plus a coach verdict and an optional alternative you can apply in one click.
+- **Ask coach** (workouts and events): opens the chat with a drafted question. For an upcoming
+  workout it asks what the session is for. For a done one it asks how it went against the plan,
+  with the matched activity attached. Edit the draft or send it as is.
 
 ### Per-workout helpers
 
@@ -282,8 +308,10 @@ and link the activity under **Race result**.
 - A **week is hit** when you completed at least one scored workout and missed at most one.
   Weeks with nothing scored pause the streak rather than end it. More than two paused weeks in a
   row end it. The current week never counts until it's over.
-- **Analytics → Progress** shows your current and best streak, how this week is going, and
-  personal records per sport. Records start once a sport has 6 activities over 28 days.
+- **Analytics → Progress** shows your current and best streak, how this week is going, personal
+  records per sport (starting once a sport has 6 activities over 28 days), and — in cardio modes
+  — **Long-term progression**: month-by-month hours alongside your longest or biggest-climb
+  session over 2 or 5 years, with a table view and **Ask coach about this**.
 
 ### Insights
 
@@ -302,8 +330,10 @@ arrive or a new week starts. **Refresh** regenerates it.
 
 ### Charts
 
-**Training Load** has weekly volume, CTL/ATL and climbing. **Performance** has efficiency
-trends (split into Run and Ride in Hybrid mode). Use the date filter to change the window.
+**Training Load** has weekly volume, CTL/ATL and climbing. **Performance** (split into **Run
+Performance** and **Ride Performance** in Hybrid mode) shows pace/speed, heart-rate, cadence and
+climbing trends, plus aerobic efficiency for non-hilly runs (efficiency is omitted for rides).
+Use the date filter to change the window.
 
 ---
 
@@ -350,9 +380,12 @@ A routine that gets the most out of the app:
 With HEVY connected (see [Getting Started](getting-started.md#10-optional-connect-hevy-for-lifting)),
 switch **Settings → Mode** to **Lifting**:
 
-- **Activities** lists HEVY workouts with volume, working sets, average RPE, estimated 1RMs and
-  muscle groups. **Run Deep Dive** analyses a session's sets.
-- **Analytics** shows lifting charts (volume and working sets by muscle group).
+- **Activities** (titled **Sessions** in Lifting mode) lists HEVY workouts with volume, working
+  sets, average RPE, estimated 1RMs and muscle groups. **Run Deep Dive** analyses a session's
+  sets.
+- **Analytics** shows **Personal records** alongside lifting charts (**Weekly Training Volume**,
+  **Estimated 1RM Progression**, **Working Sets by Muscle Group**, **Weekly Sessions** and
+  **Session Intensity (RPE)**).
 - **Coach** talks about progressive overload, volume and programming, and has its own chat
   history.
 - The **Calendar** tab is hidden in Lifting mode.
