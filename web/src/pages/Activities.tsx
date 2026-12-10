@@ -14,6 +14,9 @@ import Button from "../ui/Button";
 import { HR_ZONE_COLORS } from "../ui/colors";
 import { formatDate, formatDuration } from "../ui/format";
 import { ErrorState, LoadingState } from "../ui/states";
+import { saveActivityRpe } from "../readiness/api";
+import RpeSelector from "../readiness/RpeSelector";
+import { formatRpe, rpeLabel, rpeTone } from "../readiness/types";
 import { useUnits } from "../UnitsContext";
 import {
   buildBaselines,
@@ -39,6 +42,7 @@ interface Activity {
   elevation_gain_m: number | null;
   sport_type: string | null;
   suffer_score: number | null;
+  perceived_exertion?: number | null;
   avg_cadence: number | null;
   // Analysis fields
   analysis_summary: string | null;
@@ -202,6 +206,28 @@ function EfficiencyBadge({ val }: { val: number | null }) {
   if (val >= 33)
     return <span className="px-1.5 py-0.5 rounded text-xs bg-yellow-900 text-yellow-300" title="Effort efficiency score">{Math.round(val)} EFF</span>;
   return <span className="px-1.5 py-0.5 rounded text-xs bg-red-900 text-red-300" title="Effort efficiency score">{Math.round(val)} EFF</span>;
+}
+
+function RpeBadge({ val }: { val: number | null | undefined }) {
+  if (val == null) return null;
+  const tone = rpeTone(val);
+  const cls =
+    tone === "green"
+      ? "bg-green-900 text-green-300"
+      : tone === "yellow"
+        ? "bg-yellow-900 text-yellow-300"
+        : tone === "red"
+          ? "bg-red-900 text-red-300"
+          : "bg-gray-800 text-gray-300";
+  const label = rpeLabel(val);
+  return (
+    <span
+      className={`px-1.5 py-0.5 rounded text-xs ${cls}`}
+      title={label ? `Session RPE: ${formatRpe(val)}/10 (${label})` : `Session RPE: ${formatRpe(val)}/10`}
+    >
+      RPE {formatRpe(val)}
+    </span>
+  );
 }
 
 /** Single metric tile for the panel grid. */
@@ -388,6 +414,9 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
   const [notesSaving, setNotesSaving] = useState(false);
   const [notesSaved, setNotesSaved] = useState(false);
   const [notesError, setNotesError] = useState(false);
+  const [rpeSaving, setRpeSaving] = useState(false);
+  const [rpeSaved, setRpeSaved] = useState(false);
+  const [rpeError, setRpeError] = useState<string | null>(null);
 
   const selectedActivity = activities.find((a) => a.id === selectedId) ?? null;
   const isLiftingActivity = selectedActivity?.sport_type === "WeightTraining";
@@ -423,6 +452,9 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
     setNotes(selectedActivity.user_notes ?? "");
     setNotesSaved(false);
     setNotesError(false);
+    setRpeSaving(false);
+    setRpeSaved(false);
+    setRpeError(null);
   }, [selectedId, selectedActivity]);
 
   // Reset sort key and modeOnly when switching modes
@@ -501,6 +533,25 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
       if (stillOpen()) setDeepDiveError("Network error — could not complete deep dive.");
     } finally {
       if (stillOpen()) setDeepDiveLoading(false);
+    }
+  }
+
+  async function saveRpe(next: number | null) {
+    if (selectedId === null) return;
+    const targetId = selectedId;
+    setRpeSaving(true);
+    setRpeSaved(false);
+    setRpeError(null);
+    try {
+      await saveActivityRpe(targetId, next);
+      setActivities((prev) =>
+        prev.map((a) => (a.id === targetId ? { ...a, perceived_exertion: next } : a))
+      );
+      if (panelFor.current === targetId) setRpeSaved(true);
+    } catch {
+      if (panelFor.current === targetId) setRpeError("Couldn't save RPE.");
+    } finally {
+      if (panelFor.current === targetId) setRpeSaving(false);
     }
   }
 
@@ -807,10 +858,11 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
                       {a.analysis_summary && (
                         <p className="text-xs text-gray-500 mt-0.5 max-w-xs truncate">{a.analysis_summary}</p>
                       )}
-                      {!isLiftingView && (a.cardiac_decoupling_pct !== null || a.effort_efficiency_score !== null) && (
+                      {((!isLiftingView && (a.cardiac_decoupling_pct !== null || a.effort_efficiency_score !== null)) || a.perceived_exertion != null) && (
                         <div className="flex gap-1 mt-1 flex-wrap">
-                          <DecouplingBadge val={a.cardiac_decoupling_pct} />
-                          <EfficiencyBadge val={a.effort_efficiency_score} />
+                          {!isLiftingView && <DecouplingBadge val={a.cardiac_decoupling_pct} />}
+                          {!isLiftingView && <EfficiencyBadge val={a.effort_efficiency_score} />}
+                          <RpeBadge val={a.perceived_exertion} />
                         </div>
                       )}
                     </td>
@@ -1093,26 +1145,35 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
                 </p>
               )}
 
-              {/* ── User Notes ───────────────────────────────────────── */}
-              <section className="space-y-2">
-                <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Your Notes</h4>
-                <textarea
-                  value={notes}
-                  onChange={(e) => { setNotes(e.target.value); setNotesSaved(false); }}
-                  placeholder="Add context for the Deep Dive — how you felt, goals, weather, etc."
-                  rows={3}
-                  className="w-full rounded-lg bg-gray-800 border border-gray-700 px-3 py-2 text-sm text-gray-200 placeholder-gray-600 resize-y focus:outline-none focus:border-gray-500"
+              {/* ── Session RPE & User Notes ─────────────────────────── */}
+              <section className="space-y-3">
+                <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Post-Workout Check-in</h4>
+                <RpeSelector
+                  value={selectedActivity.perceived_exertion ?? null}
+                  onChange={saveRpe}
+                  saving={rpeSaving}
+                  saved={rpeSaved}
+                  error={rpeError}
                 />
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={saveNotes}
-                    disabled={notesSaving}
-                    className="px-3 py-1.5 rounded-md bg-gray-700 hover:bg-gray-600 text-sm text-gray-200 disabled:opacity-50 transition-colors"
-                  >
-                    {notesSaving ? "Saving…" : "Save Notes"}
-                  </button>
-                  {notesSaved && <span className="text-xs text-green-400">Saved</span>}
-                  {notesError && <span role="alert" className="text-xs text-red-400">Couldn't save your notes. Try again.</span>}
+                <div className="space-y-2">
+                  <textarea
+                    value={notes}
+                    onChange={(e) => { setNotes(e.target.value); setNotesSaved(false); }}
+                    placeholder="Add context for the Deep Dive & coach — how you felt, heat/weather, fuel, legs, etc."
+                    rows={3}
+                    className="w-full rounded-lg bg-gray-800 border border-gray-700 px-3 py-2 text-sm text-gray-200 placeholder-gray-600 resize-y focus:outline-none focus:border-gray-500"
+                  />
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={saveNotes}
+                      disabled={notesSaving}
+                      className="px-3 py-1.5 rounded-md bg-gray-700 hover:bg-gray-600 text-sm text-gray-200 disabled:opacity-50 transition-colors"
+                    >
+                      {notesSaving ? "Saving…" : "Save Notes"}
+                    </button>
+                    {notesSaved && <span className="text-xs text-green-400">Saved</span>}
+                    {notesError && <span role="alert" className="text-xs text-red-400">Couldn't save your notes. Try again.</span>}
+                  </div>
                 </div>
               </section>
 

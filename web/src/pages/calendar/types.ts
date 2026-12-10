@@ -1,4 +1,5 @@
 import type { Dispatch, MouseEvent, MutableRefObject, SetStateAction } from "react";
+import type { DailyReadiness } from "../../readiness/types";
 
 export type EntryKind = "workout" | "race" | "event" | "rest" | "travel" | "other";
 
@@ -63,6 +64,7 @@ export interface Activity {
   elevation_gain_m: number | null;
   avg_pace_s_per_km: number | null;
   avg_hr: number | null;
+  perceived_exertion?: number | null;
   sport_type: string;
   deep_dive_report?: string | null;
 }
@@ -195,6 +197,7 @@ export interface GridProps {
   activities: Record<string, Activity[]>;
   compliance: ComplianceById;
   prefs: Prefs;
+  readiness: Record<string, DailyReadiness>;
   trainingState: TrainingState | null;
   todayStr: string;
   /** Misses a week the plan streak forgives (from /api/progress); null until loaded. */
