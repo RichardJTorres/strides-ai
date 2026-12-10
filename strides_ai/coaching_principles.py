@@ -38,7 +38,8 @@ athlete's longest session of the last 90 days (Training State; minus ~20-30% rig
 not from scratch, and grows from there; after a layoff, illness or injury it restarts from recent \
 sessions. For a long gravel or ultra event it reaches ~70-85% of expected race time about 3 weeks \
 out. Long runs always follow the running rule below. 1-2 quality sessions a week, the rest easy (about 80/20 by time). Fewer, purposeful sessions \
-beat many filler ones.
+beat many filler ones. Check Training State's intensity coverage; zone splits approximate this \
+balance, and stress scores are comparable only within the same method.
 - Respect the athlete's stated sessions per week. When the proven level needs more time than those \
 sessions hold, lengthen the easy and long rides rather than adding days (runs stay within the \
 running rule), and if it still does not fit, say that availability is the limit instead of \

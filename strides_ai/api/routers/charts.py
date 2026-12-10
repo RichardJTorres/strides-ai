@@ -62,6 +62,7 @@ def charts(
         "mode": mode,
         "unit": unit,
         "charts": get_chart_datasets(rows, mode, unit),
+        "intensity": state.intensity,
         "load_context": {
             "thresholds": THRESHOLDS,
             "projection": state.projection,

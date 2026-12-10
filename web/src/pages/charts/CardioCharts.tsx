@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Mode, ThemeConfig } from "../../App";
+import IntensityCard from "../../charts/IntensityCard";
 import FilterBar from "../../charts/FilterBar";
 import { getPresetRange, type DateRange, type FilterPreset } from "../../charts/dateFilter";
 import { useChartData } from "../../charts/useChartData";
@@ -169,6 +170,9 @@ export default function CardioCharts({ mode, theme, routeParam }: Props) {
                 </label>
               )}
             </div>
+            {!invalidRange && currentSection?.id === "load" && data.intensity && (
+              <IntensityCard data={data.intensity} since={range.since} until={range.until} />
+            )}
             {invalidRange ? (
               <p role="alert" className="text-amber-300 p-4 border border-amber-800 rounded-lg">
                 Choose an end date on or after the start date.

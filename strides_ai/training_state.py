@@ -21,6 +21,7 @@ from .activity_types import CYCLE_TYPES, RUN_TYPES
 from .analytics import cardio
 from .analytics.adapters import to_cardio_analytics
 from .analytics.aggregation import monday_of
+from .analytics.intensity import weekly_intensity
 from .compliance import SportGroup, classify_workout_type
 from .kinds import display_type
 from .units import DEFAULT_UNIT_SYSTEM, UnitSystem
@@ -126,11 +127,13 @@ class TrainingState:
     constraints: dict = field(default_factory=dict)  # {races, blocked_days, next_race}
     conflicts: list = field(default_factory=list)  # [Violation.to_dict()]
     unscored_planned: list = field(default_factory=list)  # planned dates with no usable duration
+    intensity: dict = field(default_factory=dict)
     mode: Optional[str] = None  # whose sessions count: see _load_scope
 
     def to_dict(self) -> dict:
         return {
             "as_of": self.as_of,
+            "intensity": self.intensity,
             "mode": self.mode,
             "unit": self.unit,
             "thresholds": self.thresholds,
@@ -589,6 +592,7 @@ def build_training_state(
 
     state = TrainingState(
         as_of=today.isoformat(),
+        intensity=weekly_intensity(rows, today),
         unit=LOAD_UNIT,
         thresholds=dict(THRESHOLDS),
         load=load,
@@ -960,6 +964,23 @@ def render_for_prompt(state: TrainingState, units: UnitSystem = DEFAULT_UNIT_SYS
         if peak:
             lines.append(
                 f"As currently planned, the ratio peaks at {peak['ratio']:.2f} on {peak['date']}."
+            )
+    intensity_weeks = (state.intensity.get("weeks") or [])[-4:]
+    if any(w["scored_minutes"] or w["zone_minutes"] for w in intensity_weeks):
+        lines.append(
+            "Actual stress: separate scales, never sum methods. Zone split estimates use max-HR zones and moving time; missing data is unknown, not easy. 80/20 is not a rigid target."
+        )
+        for week in intensity_weeks:
+            stress = ", ".join(f"{k} {v:.1f}" for k, v in week["stress"].items() if v is not None)
+            split = (
+                "/".join(f"{week[k]:.0f}" for k in ("low_pct", "moderate_pct", "high_pct"))
+                if week["zone_minutes"]
+                else "unknown"
+            )
+            lines.append(
+                f"  - Actual intensity week {week['week_start']}: {stress or 'unscored'}; "
+                f"stress coverage {week['stress_coverage_pct'] or 0:.0f}%; "
+                f"Z1–Z2/Z3/Z4–Z5 {split}%; zone coverage {week['zone_coverage_pct'] or 0:.0f}%."
             )
     tw = state.typical_week
     if tw:

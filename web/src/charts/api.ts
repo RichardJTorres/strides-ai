@@ -106,7 +106,17 @@ export interface LoadContext {
   race_dates: string[];
 }
 
+export interface IntensityWeek {
+  week_start: string; is_current: boolean; minutes: number;
+  low_minutes: number; moderate_minutes: number; high_minutes: number; unknown_minutes: number;
+  low_pct: number | null; moderate_pct: number | null; high_pct: number | null;
+  zone_coverage_pct: number | null; stress_coverage_pct: number | null;
+  stress: Record<string, number | null>;
+}
+export interface IntensityData { weeks: IntensityWeek[]; note: string }
+
 export interface CardioChartsResponse {
+  intensity?: IntensityData;
   mode: string;
   unit: string;
   charts: ChartDataset[];
