@@ -64,8 +64,9 @@ Things to know before you choose:
 - **One key is enough.** Every AI feature uses the provider you select. The only difference
   is that image and file attachments in chat need Claude.
 - **Costs.** Each chat turn sends your profile, memories, recent training and calendar, so
-  turns are much larger than the message you type. **Settings → Model usage** shows tokens and an
-  estimated cost per day (estimates exist for Claude models only).
+  turns are much larger than the message you type. **Settings → Model usage** shows tokens and
+  estimated cost across the last 7, 30 or 90 days, broken down by model, feature and day (USD
+  estimates cover Claude models; Ollama shows `$0`, and Gemini/ChatGPT show `—`).
 - **Local models.** Ollama works, but small local models follow the coaching instructions and
   calendar tools much less reliably than the cloud models.
 
@@ -98,8 +99,8 @@ ANTHROPIC_API_KEY=sk-ant-...
 ```
 
 To start with a different provider, set `PROVIDER` to `gemini`, `openai` or `ollama` and add
-that provider's key (or `OLLAMA_MODEL` for Ollama). The [README](../README.md#configuration)
-lists every variable.
+that provider's key (Ollama needs no key; `OLLAMA_MODEL` is optional and defaults to your first
+pulled model). The [README](../README.md#configuration) lists every variable.
 
 `PROVIDER` applies until you pick a provider in **Settings**. Your choice there is saved in
 the database and wins from then on, so later edits to `PROVIDER` have no effect.
@@ -112,7 +113,7 @@ make dev
 
 This starts the API on port 8000 and the web UI on port 5173. Press `Ctrl+C` to stop both.
 
-Open **<http://localhost:5173>**. The app opens on the **Coach** tab in **Running** mode. Don't
+Open **<http://localhost:5173>**. The app opens on the **Today** tab in **Running** mode. Don't
 chat yet: the coach knows nothing about you until you sync.
 
 > **Before you sync, set your max heart rate.** Go to **Profile → You → Max heart rate (bpm)**
@@ -142,7 +143,8 @@ The first sync downloads your **whole** Strava history, then fetches the detaile
 - **Pace fade** (last third against the first third)
 - **Cardiac decoupling**, only where it means something: steady runs that are not hilly and
   last 20 minutes or more. It is shown as `n/a` for rides, hilly runs and short activities.
-- **Climbing ratio**, **cadence** and an **efficiency score**
+- **Climbing ratio**, **cadence** and an **efficiency score** (like decoupling, efficiency is
+  shown as `n/a` for rides and hilly runs)
 - A short rule-based **summary**, generated without an LLM call, so it costs nothing
 
 With a large history, the first sync can take several minutes and will probably hit Strava's
@@ -161,14 +163,15 @@ Open **Settings** (bottom of the sidebar).
 
 | Setting | What to choose |
 |---|---|
-| **Mode** | *Running*, *Cycling*, *Hybrid* (running and cycling together) or *Lifting* (HEVY). The mode chooses which activities the coach and the Activities and Analytics tabs focus on, and which discipline sections of your profile the coach reads in full. Each mode has its own chat history. Your profile, calendar and memories are shared by every mode. |
+| **Mode** | *Running*, *Cycling*, *Hybrid* (running and cycling together) or *Lifting* (HEVY). The mode chooses which activities the coach and the Analytics tabs focus on, and which discipline sections of your profile the coach reads in full. Each mode has its own chat history. Your profile, calendar and memories are shared by every mode. |
 | **Units** | *Metric* or *Imperial*. You can change it at any time: data is stored once and converted for display. |
 | **Calendar Week Start** | *Monday* or *Sunday*. This only changes how the calendar is drawn. Training weeks, streaks and ramp are always counted Monday to Sunday. |
 | **Coach Voice** | *Default*, *Supportive*, *Technical*, *Beginner Friendly* and others, or *Custom* to write your own instruction. It applies to every mode. |
 | **LLM Provider** | Providers whose key is missing are greyed out, with a hint. Click a configured provider to switch, and choose a model from its dropdown. |
 
 **If you do both running and cycling, pick Hybrid.** Running mode, for example, shows only runs
-in its activity list and charts. The calendar always shows everything.
+in its Analytics charts and coaching context (the Activities tab shows all sports by default and
+has a **Mode Only** toggle to filter to the current mode). The calendar always shows everything.
 
 ## 9. Fill in your profile
 
@@ -186,7 +189,9 @@ Start with these:
 3. **Injuries & health.** Anything current or recurring. The coach always keeps injury notes in
    context.
 4. **Your discipline cards** (Running, Cycling, Lifting). How long you have done the sport,
-   your current volume, your focus and your personal bests.
+   your current volume, your focus and your personal bests. Inactive disciplines sit in a
+   collapsible **Other training** section at the bottom.
+5. **Nutrition & snacks** and **Other notes** for anything else the coach should know.
 
 Each section saves on its own. Races don't belong in the profile: add them to the calendar
 (the [Tutorial](tutorial.md#4-add-your-races) shows how).
@@ -202,8 +207,9 @@ subscription.
    HEVY_API_KEY=your_hevy_api_key
    ```
 3. Restart `make dev`, which reads `.env` only at startup.
-4. In **Settings → HEVY Sync**, click **Sync New**. **Refresh Templates** downloads HEVY's
-   exercise catalogue, which provides the muscle-group breakdowns.
+4. In **Settings → HEVY Sync**, click **Sync New** (or **Full Sync** to re-fetch your entire
+   HEVY history). **Refresh Templates** downloads HEVY's exercise catalogue, which provides the
+   muscle-group breakdowns.
 5. Switch **Mode** to **Lifting**.
 
 Each HEVY workout is analysed for total volume, working sets, average RPE, estimated one-rep
@@ -214,8 +220,8 @@ maxes and muscle groups. Lifting mode hides the Calendar tab.
 The app does not sync on its own. Sync whenever you want the coach to see your latest
 sessions:
 
-- **Activities → Sync Activities** fetches new activities from Strava (and HEVY, if
-  configured). It stops at the first activity it already has, so it is quick.
+- **Today → Sync now** or **Activities → Sync Activities** fetches new activities from Strava
+  (and HEVY, if configured). It stops at the first activity it already has, so it is quick.
 - The chat's activity picker (the ⚡ *Attach an activity's stats and analysis* button) has a
   **Sync now** button that does the same.
 - **Settings → Strava Sync → Full Sync** fetches your whole history again. Use it to pick up
@@ -226,8 +232,8 @@ sessions:
   history it stops at Strava's rate limit. Click **Continue** after 15 minutes to pick up where
   it stopped.
 
-The *"Synced 3h ago"* label on Activities and in the chat's activity picker shows how fresh
-your data is.
+The *"Synced 3h ago"* label on Today, Activities and in the chat's activity picker shows how
+fresh your data is.
 
 You're set up. Continue with the **[Tutorial](tutorial.md)**.
 
