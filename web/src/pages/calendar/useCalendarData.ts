@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useUnits } from "../../UnitsContext";
+import { fetchReadinessRange } from "../../readiness/api";
+import type { DailyReadiness, ReadinessBaselines } from "../../readiness/types";
 import { fetchJson, jsonBody } from "../../ui/api";
 import { withBlocked } from "./entryOps";
 import { buildGrid, groupByDate } from "./grid";
@@ -12,6 +14,9 @@ export function useCalendarData(currentMonth: Date) {
   const [plan, setPlan] = useState<Plan>({});
   const [activities, setActivities] = useState<Record<string, Activity[]>>({});
   const [compliance, setCompliance] = useState<ComplianceById>({});
+  const [readiness, setReadiness] = useState<Record<string, DailyReadiness>>({});
+  const [readinessBaselines, setReadinessBaselines] = useState<ReadinessBaselines | null>(null);
+  const [readinessVersion, setReadinessVersion] = useState(0);
   const [trainingState, setTrainingState] = useState<TrainingState | null>(null);
   // The Settings page owns this preference; the Calendar remounts on every visit, so it picks up
   // a change on the next open. Fails soft to Monday. `weekStartLoaded` holds the compliance
@@ -100,6 +105,58 @@ export function useCalendarData(currentMonth: Date) {
     // units.system: compliance notes are rendered server-side in the current units.
   }, [currentMonth, units.system, plan, confirmed, weekStart, weekStartLoaded]);
 
+  // Daily readiness check-ins for the visible month grid (secondary: fails soft to empty).
+  useEffect(() => {
+    if (!weekStartLoaded) return;
+    let cancelled = false;
+    const cells = buildGrid(currentMonth, weekStart);
+    const start = cells[0].dateStr;
+    const end = cells[cells.length - 1].dateStr;
+    fetchReadinessRange(start, end)
+      .then(res => {
+        if (cancelled) return;
+        const byDate: Record<string, DailyReadiness> = {};
+        for (const e of res.entries) byDate[e.date] = e;
+        setReadiness(byDate);
+        setReadinessBaselines(res.baselines);
+      })
+      .catch(() => {
+        if (!cancelled) setReadiness({});
+      });
+    return () => { cancelled = true; };
+  }, [currentMonth, weekStart, weekStartLoaded, readinessVersion, attempt]);
+
+  const reloadReadiness = useCallback(() => setReadinessVersion(n => n + 1), []);
+
+  const setReadinessDay = useCallback(
+    (day: string, entry: DailyReadiness | null, baselines?: ReadinessBaselines) => {
+      setReadiness(prev => {
+        const next = { ...prev };
+        if (entry) next[day] = entry;
+        else delete next[day];
+        return next;
+      });
+      if (baselines) setReadinessBaselines(baselines);
+    },
+    [],
+  );
+
+  const setActivityRpe = useCallback((activityId: number, rpe: number | null) => {
+    setActivities(prev => {
+      let changed = false;
+      const next: Record<string, Activity[]> = {};
+      for (const [day, list] of Object.entries(prev)) {
+        if (list.some(a => a.id === activityId)) {
+          changed = true;
+          next[day] = list.map(a => (a.id === activityId ? { ...a, perceived_exertion: rpe } : a));
+        } else {
+          next[day] = list;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, []);
+
   // Re-read the entries after a write the server may have adjusted (a structure sets the
   // duration, a race link changes the day). Cheaper to reason about than patching local copies.
   const reloadPlan = useCallback(() => {
@@ -135,7 +192,8 @@ export function useCalendarData(currentMonth: Date) {
   const toggleBlocked = (date: string) => setBlocked([date], !prefs.blocked_days.includes(date));
 
   return {
-    prefs, plan, setPlan, reloadPlan, activities, compliance, trainingState, toggleBlocked, setBlocked, weekStart,
+    prefs, plan, setPlan, reloadPlan, activities, setActivityRpe, compliance, readiness, readinessBaselines, reloadReadiness, setReadinessDay,
+    trainingState, toggleBlocked, setBlocked, weekStart,
     loading, loadError, prefsError, reload: () => setAttempt(n => n + 1), confirmed, refreshDerived,
   };
 }

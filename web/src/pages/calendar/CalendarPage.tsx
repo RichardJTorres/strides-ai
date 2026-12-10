@@ -30,7 +30,8 @@ export default function Calendar({ routeParam }: { routeParam?: string | null })
     new Date(today.getFullYear(), today.getMonth(), 1)
   );
   const {
-    prefs, plan, setPlan, reloadPlan, activities, compliance, trainingState, toggleBlocked, setBlocked, weekStart,
+    prefs, plan, setPlan, reloadPlan, activities, setActivityRpe, compliance, readiness, readinessBaselines, reloadReadiness, setReadinessDay,
+    trainingState, toggleBlocked, setBlocked, weekStart,
     loading, loadError, prefsError, reload, confirmed, refreshDerived,
   } = useCalendarData(currentMonth);
   // The streak is computed from the plan and activities, so refetch when the plan changes.
@@ -161,7 +162,7 @@ export default function Calendar({ routeParam }: { routeParam?: string | null })
   }
 
   const grid: GridProps = {
-    plan, activities, compliance, prefs, trainingState, todayStr, selectedDate, range,
+    plan, activities, compliance, prefs, readiness, trainingState, todayStr, selectedDate, range,
     maxMisses: progress?.streak.max_misses ?? null, conflictByDate, dragFrom, dragOver, setDragFrom, setDragOver, movePending, handleDayClick,
     activateDay, moveWorkout, openWeek: setSelectedWeek,
   };
@@ -224,6 +225,11 @@ export default function Calendar({ routeParam }: { routeParam?: string | null })
               split={splitActivities(plan, activities, compliance, selectedDate)}
               plan={plan}
               prefs={prefs}
+              readiness={readiness[selectedDate] ?? null}
+              readinessBaselines={readinessBaselines}
+              reloadReadiness={reloadReadiness}
+              onReadinessChange={setReadinessDay}
+              onActivityRpeChange={setActivityRpe}
               toggleBlocked={toggleBlocked}
               setBlocked={setBlocked}
               reloadPlan={reloadPlan}

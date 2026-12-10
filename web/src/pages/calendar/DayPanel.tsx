@@ -5,6 +5,13 @@ import { formatDate, formatDuration } from "../../ui/format";
 import { Notice } from "../../ui/states";
 import { climbLabel, plannedClimbRate } from "../activityLabels";
 import { PENDING_CHAT_DRAFT_KEY, handOffActivity } from "../chatActivityHandoff";
+import ReadinessCheckIn from "../../readiness/ReadinessCheckIn";
+import {
+  readinessSummaryChips,
+  type ChipTone,
+  type DailyReadiness,
+  type ReadinessBaselines,
+} from "../../readiness/types";
 import ActivityCard from "./ActivityCard";
 import {
   DAY_NAMES, EMPTY_FORM, ENTRY_KINDS, FALLBACK_WORKOUT_COLOR, INTENSITIES, NO_DISTANCE_WORKOUT_TYPES,
@@ -50,6 +57,11 @@ interface Props {
   /** The whole calendar: a travel block looks at the days after this one. */
   plan: Plan;
   prefs: Prefs;
+  readiness: DailyReadiness | null;
+  readinessBaselines: ReadinessBaselines | null;
+  reloadReadiness: () => void;
+  onReadinessChange?: (day: string, entry: DailyReadiness | null, baselines?: ReadinessBaselines) => void;
+  onActivityRpeChange?: (activityId: number, rpe: number | null) => void;
   toggleBlocked: (date: string) => void;
   setBlocked: (dates: string[], blocked: boolean) => void;
   reloadPlan: () => Promise<void>;
@@ -64,9 +76,18 @@ interface Props {
  * selected, which is what resets every transient flag below.
  */
 export default function DayPanel({
-  selectedDate, entries, compliance, split, plan, prefs, toggleBlocked, setBlocked, reloadPlan,
-  editMode, setEditMode, onClose,
+  selectedDate, entries, compliance, split, plan, prefs, readiness, readinessBaselines, reloadReadiness,
+  onReadinessChange, onActivityRpeChange, toggleBlocked, setBlocked, reloadPlan, editMode, setEditMode, onClose,
 }: Props) {
+  const [editingReadiness, setEditingReadiness] = useState(false);
+  const readinessChips = readinessSummaryChips(readiness, readinessBaselines);
+  const hasReadiness = readinessChips.length > 0 || Boolean(readiness?.notes);
+  const chipStyle: Record<ChipTone, string> = {
+    green: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+    yellow: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+    red: "bg-red-500/15 text-red-300 border-red-500/30",
+    default: "bg-gray-800 text-gray-300 border-gray-700",
+  };
   // Which entry is open: its id, "new" for the add form, or null when a busy day has none picked.
   const [active, setActive] = useState<number | "new" | null>(
     entries.length === 1 ? entries[0].id : entries.length === 0 ? "new" : null,
@@ -152,6 +173,7 @@ export default function DayPanel({
             plan={plan}
             setBlocked={setBlocked}
             reloadPlan={reloadPlan}
+            onActivityRpeChange={onActivityRpeChange}
             editMode={editMode}
             setEditMode={setEditMode}
             hasOthers={entries.length > 0}
@@ -166,9 +188,65 @@ export default function DayPanel({
       {split.others.length > 0 && (
         <div className="space-y-2">
           <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Strava</h4>
-          {split.others.map(a => <ActivityCard key={a.id} activity={a} />)}
+          {split.others.map(a => <ActivityCard key={a.id} activity={a} onRpeChange={onActivityRpeChange} />)}
         </div>
       )}
+
+      {/* ── Daily Readiness Check-in ── */}
+      <div className="space-y-2 pt-4 border-t border-gray-800">
+        <div className="flex items-center justify-between">
+          <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Daily Readiness</h4>
+          <button
+            type="button"
+            onClick={() => setEditingReadiness(v => !v)}
+            className="text-xs text-gray-400 hover:text-gray-200 underline underline-offset-2"
+          >
+            {editingReadiness ? "Close" : hasReadiness ? "Edit" : "+ Check in"}
+          </button>
+        </div>
+        {!editingReadiness && hasReadiness && (
+          <div className="space-y-1.5">
+            {readinessChips.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {readinessChips.map(c => (
+                  <span
+                    key={c.key}
+                    className={`px-1.5 py-0.5 rounded border text-[11px] leading-tight ${chipStyle[c.tone]}`}
+                  >
+                    {c.text}
+                  </span>
+                ))}
+              </div>
+            )}
+            {readiness?.notes && (
+              <p className="text-xs text-gray-400 italic">“{readiness.notes}”</p>
+            )}
+          </div>
+        )}
+        {!editingReadiness && !hasReadiness && (
+          <p className="text-xs text-gray-500">
+            No check-in logged for this day.
+          </p>
+        )}
+        {editingReadiness && (
+          <ReadinessCheckIn
+            date={selectedDate}
+            initial={readiness}
+            baselines={readinessBaselines}
+            compact
+            onSaved={(saved, nextBaselines) => {
+              onReadinessChange?.(selectedDate, saved, nextBaselines);
+              setEditingReadiness(false);
+            }}
+            onDeleted={() => {
+              onReadinessChange?.(selectedDate, null);
+              reloadReadiness();
+              setEditingReadiness(false);
+            }}
+            onCancel={() => setEditingReadiness(false)}
+          />
+        )}
+      </div>
     </div>
   );
 }
@@ -184,6 +262,7 @@ interface EditorProps {
   plan: Plan;
   setBlocked: (dates: string[], blocked: boolean) => void;
   reloadPlan: () => Promise<void>;
+  onActivityRpeChange?: (activityId: number, rpe: number | null) => void;
   editMode: boolean;
   setEditMode: Dispatch<SetStateAction<boolean>>;
   hasOthers: boolean;
@@ -196,7 +275,7 @@ interface EditorProps {
 /** View or edit one entry (or the add form for a new one), with its route and nutrition. */
 function EntryEditor({
   selectedDate, entry: selectedWorkout, kind, matched, dayActivities, plan, setBlocked, reloadPlan,
-  editMode, setEditMode, onDone, onCreated, onDeleted, onCancelNew,
+  onActivityRpeChange, editMode, setEditMode, onDone, onCreated, onDeleted, onCancelNew,
 }: EditorProps) {
   const canHaveRoute = (kind === "race" || kind === "event")
     ? (selectedWorkout?.sport ?? "run") !== "other"
@@ -604,7 +683,7 @@ function EntryEditor({
             {matched && (
               <div className="space-y-2">
                 <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Actual (Strava)</h4>
-                <ActivityCard activity={matched} />
+                <ActivityCard activity={matched} onRpeChange={onActivityRpeChange} />
               </div>
             )}
             {selectedWorkout.structure_text && (

@@ -6,6 +6,7 @@ import { handleChatAdmission } from "./chatAdmission";
 import { formatSyncFreshness } from "./syncFreshness";
 import { hrefFor } from "../nav";
 import NewRecordBanner from "../progress/NewRecordBanner";
+import ReadinessBanner from "../readiness/ReadinessBanner";
 import ProposalCards, { type ProfileProposal } from "./profile/ProposalCards";
 import { PENDING_CHAT_DRAFT_KEY, takeActivityHandoff } from "./chatActivityHandoff";
 
@@ -853,11 +854,12 @@ export default function Chat({ mode, theme, supportsAttachments, lastSyncAt, onS
   return (
     <div className="flex flex-col h-full bg-gray-950 relative">
       <NewRecordBanner mode={mode} />
+      <ReadinessBanner />
       {/* Search toggle button */}
       <button
         onClick={() => setSearchOpen((o) => !o)}
         title="Search conversation (Ctrl+F)"
-        className={`absolute top-3 right-3 z-10 w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${
+        className={`absolute top-1.5 right-3 z-20 w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${
           searchOpen
             ? `${theme.accentButton} text-white`
             : "text-gray-500 hover:text-gray-300 hover:bg-gray-800"

@@ -11,11 +11,12 @@ import { useDistance } from "./useDistance";
 export default function DayCell({ cell, grid }: { cell: GridCell; grid: GridProps }) {
   const { units, fmtKm } = useDistance();
   const {
-    plan, activities, compliance, prefs, todayStr, selectedDate, range, conflictByDate,
+    plan, activities, compliance, prefs, readiness, todayStr, selectedDate, range, conflictByDate,
     dragFrom, dragOver, setDragFrom, setDragOver, movePending, handleDayClick, activateDay,
     moveWorkout,
   } = grid;
   const dateStr = cell.dateStr;
+  const dayReadiness = readiness[dateStr];
   const entries = entriesOn(plan, dateStr);
   const { byEntry, others: dayActivities } = splitDay(plan, activities, compliance, dateStr);
   const matchedActivities = Object.values(byEntry);
@@ -42,6 +43,8 @@ export default function DayCell({ cell, grid }: { cell: GridCell; grid: GridProp
           : `planned ${e.workout_type}`
     )),
     complianceStatus && complianceStatus !== "upcoming" && COMPLIANCE_STATUS_LABELS[complianceStatus],
+    dayReadiness?.illness && "illness",
+    dayReadiness?.niggle && "niggle",
     isBlocked && "blocked",
   ].filter(Boolean).join(", ");
 
@@ -106,6 +109,12 @@ export default function DayCell({ cell, grid }: { cell: GridCell; grid: GridProp
           ? `${cell.date.toLocaleString("default", { month: "short" })} ${cell.dayNum}`
           : cell.dayNum}
         {isToday && <span className="w-1.5 h-1.5 bg-green-400 rounded-full" />}
+        {dayReadiness && (dayReadiness.illness || dayReadiness.niggle) && (
+          <span
+            title={dayReadiness.illness && dayReadiness.niggle ? "Illness & niggle logged" : dayReadiness.illness ? "Illness logged" : "Niggle logged"}
+            className={`w-1.5 h-1.5 rounded-full ${dayReadiness.illness ? "bg-red-400" : "bg-amber-400"}`}
+          />
+        )}
         {conflictByDate[dateStr] && (
           <span title={conflictByDate[dateStr]} className="text-amber-400 ml-auto">⚠</span>
         )}
