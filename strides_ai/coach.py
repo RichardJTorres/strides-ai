@@ -9,6 +9,7 @@ from .db.models import PlanRow
 from .memory_context import NOTES_HEADER, split_memories
 from .modes import MODES
 from .coaching_principles import planning_principles
+from .readiness import BASELINE_DAYS, PROMPT_WINDOW_DAYS, render_readiness_for_prompt
 from .training_state import build_training_state, render_for_prompt
 from .workout_structure import render_text, structure_from_json
 from .dates import days_away, fmt_day, local_stamp, week_bounds
@@ -166,6 +167,16 @@ def _compliance_section(activities: list[dict], units: UnitSystem = DEFAULT_UNIT
             for d in flagged
         )
     return "## Plan-vs-Actual Compliance\n" + "\n".join(lines)
+
+
+def _readiness_section(readiness: list[dict] | None = None) -> str:
+    """Recent daily readiness check-ins (sleep, soreness, RHR/HRV, illness/niggle)."""
+    today = datetime.now().date()
+    if readiness is None:
+        start = (today - timedelta(days=BASELINE_DAYS + PROMPT_WINDOW_DAYS)).isoformat()
+        end = (today + timedelta(days=1)).isoformat()
+        readiness = db.get_readiness_range(start, end)
+    return render_readiness_for_prompt(readiness, today)
 
 
 def _training_state_section(
@@ -544,6 +555,7 @@ def build_system(
     activities: list | None = None,
     coach_voice: str = "",
     units: UnitSystem = DEFAULT_UNIT_SYSTEM,
+    readiness: list[dict] | None = None,
 ):
     """The coaching prompt as required parts (never cut) and reducible parts with caps; see
     ``budget.ContextPrompt``. The date and time go last, so the rest is the same between turns."""
@@ -626,6 +638,7 @@ def build_system(
         Required(
             "training_state", "training state", _training_state_section(activities, mode, units)
         ),
+        Required("readiness", "daily readiness check-ins", _readiness_section(readiness)),
         Required("planning_principles", "planning principles", planning_principles(mode)),
         Required("upcoming_workouts", "workouts in the next 14 days", near_workouts),
         Reducible(

@@ -18,6 +18,7 @@ from typing import Callable
 from .db.models import CYCLE_TYPES, LIFT_TYPES, RUN_TYPES
 from .dates import fmt_day
 from .decoupling import gate_decoupling, gate_efficiency
+from .readiness import rpe_short
 from .units import (
     DEFAULT_UNIT_SYSTEM,
     Quantity,
@@ -56,9 +57,11 @@ PROGRESSION_RULE = (
     "suffer score and climbing; never by speed alone on a bike or on hilly terrain, and not by "
     "the EFF score on a ride. Name what differs (pace set by a group or a friend, heat, surface, "
     "stops, missing HR). Never tie a session to a person or place its name does not mention. One "
-    "pair of sessions is an anecdote, not a trend. How hard something felt is evidence the data "
-    "does not hold (RPE is rarely logged): ask for it, and save a dated benchmark with "
-    "save_memory when the athlete describes one."
+    "pair of sessions is an anecdote, not a trend. Weigh logged Session RPE (the RPE column) and "
+    "Daily Readiness check-ins (sleep, soreness, resting HR/HRV, illness/niggle) when present to "
+    "distinguish heat, poor sleep, or illness from fitness loss or overreaching; when RPE is "
+    "missing on a key session, ask how it felt and save a dated benchmark with save_memory when "
+    "the athlete describes one."
 )
 
 RUNNING_SYSTEM_PROMPT = f"""\
@@ -265,7 +268,7 @@ def _running_log_row(r: dict, units: UnitSystem = DEFAULT_UNIT_SYSTEM) -> str:
         f"{r['avg_cadence'] or '—':12} | "
         f"{_num(r['elevation_gain_m'], Quantity.ELEVATION, units, 0):>7} | "
         f"{r['suffer_score'] or '—':6} | "
-        f"{r['perceived_exertion'] or '—':3} | "
+        f"{rpe_short(r.get('perceived_exertion')):>3} | "
         f"{analysis}"
     )
 
@@ -284,7 +287,7 @@ def _cycling_log_row(r: dict, units: UnitSystem = DEFAULT_UNIT_SYSTEM) -> str:
         f"{r['avg_cadence'] or '—':12} | "
         f"{_num(r['elevation_gain_m'], Quantity.ELEVATION, units, 0):>7} | "
         f"{r['suffer_score'] or '—':6} | "
-        f"{r['perceived_exertion'] or '—':3} | "
+        f"{rpe_short(r.get('perceived_exertion')):>3} | "
         f"{analysis}"
     )
 
@@ -311,7 +314,7 @@ def _hybrid_log_row(r: dict, units: UnitSystem = DEFAULT_UNIT_SYSTEM) -> str:
         f"{r['avg_cadence'] or '—':7} | "
         f"{_num(r['elevation_gain_m'], Quantity.ELEVATION, units, 0):>7} | "
         f"{r['suffer_score'] or '—':6} | "
-        f"{r['perceived_exertion'] or '—':3} | "
+        f"{rpe_short(r.get('perceived_exertion')):>3} | "
         f"{analysis}"
     )
 
@@ -324,7 +327,7 @@ def _lifting_log_row(r: dict, units: UnitSystem = DEFAULT_UNIT_SYSTEM) -> str:
         f"{_format_duration(r['moving_time_s']):8s} | "
         f"{r['total_sets'] or '—':4} | "
         f"{_num(r['total_volume_kg'], Quantity.MASS, units, 0):>10} | "
-        f"{r['perceived_exertion'] or '—':3} | "
+        f"{rpe_short(r.get('perceived_exertion')):>3} | "
         f"{analysis}"
     )
 

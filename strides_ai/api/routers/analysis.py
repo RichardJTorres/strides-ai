@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
@@ -13,10 +13,16 @@ from ...activity_context import planned_workout_block
 from ...analysis import RateLimitError
 from ...compliance import compliance_for_range
 from ...db import activities as crud
+from ...db import readiness as readiness_crud
 from ...db import get_all_activities, get_all_memories, get_profile_fields, get_training_plan
 from ...memory_context import memories_section
 from ...db.engine import get_session
 from ...profile import profile_to_text
+from ...readiness import (
+    BASELINE_DAYS,
+    compute_baselines,
+    render_day_readiness,
+)
 from ...sources import get_source_for_activity
 from ...sources.base import AuthError, ConfigurationError, NoDataError
 from ...units import UnitSystem
@@ -55,6 +61,22 @@ async def save_notes(
         updates["perceived_exertion"] = body.perceived_exertion
     if updates:
         crud.update_analysis(session, activity_id, updates)
+
+
+def _readiness_context(session: Session, activity) -> str:
+    """Subjective readiness logged on the activity's date, with 28-day baselines."""
+    try:
+        when = date.fromisoformat((activity.date or "")[:10])
+    except ValueError:
+        return ""
+    row = readiness_crud.get(session, when.isoformat())
+    if row is None:
+        return ""
+    start = (when - timedelta(days=BASELINE_DAYS - 1)).isoformat()
+    history = [r.model_dump() for r in readiness_crud.list_range(session, start, when.isoformat())]
+    baselines = compute_baselines(history, when)
+    line = render_day_readiness(row.model_dump(), baselines)
+    return f"## Readiness on this day\n{line}" if line else ""
 
 
 def _planned_context(activity, units: UnitSystem) -> str:
@@ -136,6 +158,10 @@ async def deep_dive(
     planned = _planned_context(activity, units)
     if planned:
         system_prompt += f"\n\n{planned}"
+
+    readiness_block = _readiness_context(session, activity)
+    if readiness_block:
+        system_prompt += f"\n\n{readiness_block}"
 
     def _run_llm():
         return backend.stateless_turn(

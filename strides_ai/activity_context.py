@@ -9,6 +9,7 @@ sent only for the turn it's attached to.
 
 from .db.models import LIFT_TYPES, RUN_TYPES, Activity
 from .decoupling import EFFICIENCY_NA_LABELS, gate_decoupling, gate_efficiency, na_text
+from .readiness import render_day_readiness
 from .units import DEFAULT_UNIT_SYSTEM, UnitSystem, format_speed_from_pace
 
 
@@ -98,7 +99,12 @@ def _computed_metrics_line(activity: dict, units: UnitSystem) -> str | None:
     return "; ".join(parts) if parts else None
 
 
-def build_activity_card(activity: dict, units: UnitSystem = DEFAULT_UNIT_SYSTEM) -> str:
+def build_activity_card(
+    activity: dict,
+    units: UnitSystem = DEFAULT_UNIT_SYSTEM,
+    readiness: dict | None = None,
+    readiness_baselines: dict | None = None,
+) -> str:
     """
     Format one activity's full detail — stats, computed metrics, rule-based
     analysis, Deep Dive report, and athlete notes — as a text block suitable
@@ -134,6 +140,10 @@ def build_activity_card(activity: dict, units: UnitSystem = DEFAULT_UNIT_SYSTEM)
 
     if activity.get("perceived_exertion") is not None:
         lines.append(f"RPE: {activity['perceived_exertion']:g}/10")
+
+    day_readiness = render_day_readiness(readiness, readiness_baselines)
+    if day_readiness:
+        lines.append(day_readiness)
 
     if activity.get("user_notes"):
         lines.append(f"Athlete notes: {activity['user_notes']}")

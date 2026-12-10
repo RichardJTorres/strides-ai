@@ -19,6 +19,7 @@ from ...db import activities as act_crud
 from ...db import calendar as crud
 from ...db import memories as mem_crud
 from ...db import profiles as prof_crud
+from ...db import readiness as readiness_crud
 from ...db.engine import get_session
 from ...memory_context import split_memories
 from ...plan_generation import (
@@ -28,6 +29,7 @@ from ...plan_generation import (
     plan_generation_system_prompt,
 )
 from ...profile import profile_to_text
+from ...readiness import BASELINE_DAYS, PROMPT_WINDOW_DAYS, render_readiness_for_prompt
 from ...route_analysis import (
     ROUTE_ANALYSIS_SYSTEM_PROMPT,
     build_route_analysis_prompt,
@@ -575,6 +577,10 @@ async def generate_plan(
         else None
     )
     training_state_text = render_for_prompt(state, units) if state else ""
+    r_start = (today - timedelta(days=BASELINE_DAYS + PROMPT_WINDOW_DAYS)).isoformat()
+    r_end = (today + timedelta(days=1)).isoformat()
+    readiness_rows = [r.model_dump() for r in readiness_crud.list_range(session, r_start, r_end)]
+    readiness_text = render_readiness_for_prompt(readiness_rows, today)
 
     prompt = build_plan_generation_prompt(
         mode,
@@ -588,6 +594,7 @@ async def generate_plan(
         body.freeform_text,
         units,
         training_state_text,
+        readiness_text=readiness_text,
     )
 
     def _run_llm():

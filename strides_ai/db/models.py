@@ -412,3 +412,26 @@ class ExerciseTemplate(SQLModel, table=True):
         default=None,
         sa_column=Column(sa.Text, server_default=sa.text("datetime('now')")),
     )
+
+
+class DailyReadiness(SQLModel, table=True):
+    """One subjective readiness check-in per local calendar day (YYYY-MM-DD)."""
+
+    __tablename__ = "daily_readiness"
+
+    date: str = Field(primary_key=True)
+    sleep_quality: Optional[int] = None  # 1 (Poor) .. 5 (Great)
+    soreness: Optional[int] = None  # 1 (Fresh) .. 5 (Very sore)
+    resting_hr: Optional[int] = None  # bpm
+    hrv_ms: Optional[float] = None  # ms (rMSSD)
+    niggle: bool = Field(
+        default=False, sa_column=Column(sa.Boolean, nullable=False, server_default=sa.text("0"))
+    )
+    illness: bool = Field(
+        default=False, sa_column=Column(sa.Boolean, nullable=False, server_default=sa.text("0"))
+    )
+    notes: Optional[str] = Field(default=None, sa_column=Column(sa.Text, nullable=True))
+    updated_at: Optional[str] = Field(
+        default=None,
+        sa_column=Column(sa.Text, server_default=sa.text("datetime('now')")),
+    )
