@@ -245,7 +245,7 @@ export default function TodayPage({ mode, lastSyncAt, onSynced }: Props) {
 
             {/* Primary Content: Planned Session + Most Recent Activity */}
             {isLifting ? (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
                 <RecentActivityCard
                   mode={mode}
                   activity={recentActivity}
@@ -255,7 +255,7 @@ export default function TodayPage({ mode, lastSyncAt, onSynced }: Props) {
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
                   <TodaySessionCard
                     todayStr={todayStr}
                     todayEntries={todayEntries}
