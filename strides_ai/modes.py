@@ -57,11 +57,9 @@ PROGRESSION_RULE = (
     "suffer score and climbing; never by speed alone on a bike or on hilly terrain, and not by "
     "the EFF score on a ride. Name what differs (pace set by a group or a friend, heat, surface, "
     "stops, missing HR). Never tie a session to a person or place its name does not mention. One "
-    "pair of sessions is an anecdote, not a trend. Weigh logged Session RPE (the RPE column) and "
-    "Daily Readiness check-ins (sleep, soreness, resting HR/HRV, illness/niggle) when present to "
-    "distinguish heat, poor sleep, or illness from fitness loss or overreaching; when RPE is "
-    "missing on a key session, ask how it felt and save a dated benchmark with save_memory when "
-    "the athlete describes one."
+    "pair of sessions is an anecdote, not a trend. Use logged RPE and Daily Readiness when present "
+    "to separate heat, poor sleep, or illness from fitness loss; if RPE is missing on a key "
+    "session, ask how it felt and save a dated benchmark with save_memory."
 )
 
 RUNNING_SYSTEM_PROMPT = f"""\
