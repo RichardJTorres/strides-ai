@@ -15,6 +15,7 @@ from .models import (
     CalendarPref,
     ChatTurn,
     Conversation,
+    DailyReadiness,
     ExerciseTemplate,
     Memory,
     Profile,
@@ -34,6 +35,7 @@ from . import conversations as _conv
 from . import exercise_templates as _tmpl
 from . import memories as _mem
 from . import profiles as _prof
+from . import readiness as _readiness
 from . import settings as _sett
 from . import streams as _streams
 
@@ -55,6 +57,7 @@ __all__ = [
     "CalendarPref",
     "ChatTurn",
     "Conversation",
+    "DailyReadiness",
     "ExerciseTemplate",
     "Memory",
     "Profile",
@@ -104,6 +107,10 @@ __all__ = [
     "upsert_exercise_template",
     "get_exercise_template_muscle_map",
     "get_exercise_template_count",
+    "get_readiness",
+    "get_readiness_range",
+    "upsert_readiness",
+    "delete_readiness",
 ]
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -355,3 +362,27 @@ def get_exercise_template_muscle_map() -> dict[str, str]:
 def get_exercise_template_count() -> int:
     with _session() as s:
         return _tmpl.count(s)
+
+
+# ── Daily readiness ───────────────────────────────────────────────────────────
+
+
+def get_readiness(day: str) -> dict | None:
+    with _session() as s:
+        row = _readiness.get(s, day)
+        return row.model_dump() if row else None
+
+
+def get_readiness_range(start_date: str | None = None, end_date: str | None = None) -> list[dict]:
+    with _session() as s:
+        return [r.model_dump() for r in _readiness.list_range(s, start_date, end_date)]
+
+
+def upsert_readiness(day: str, fields: dict) -> dict:
+    with _session() as s:
+        return _readiness.upsert(s, day, fields).model_dump()
+
+
+def delete_readiness(day: str) -> bool:
+    with _session() as s:
+        return _readiness.delete(s, day)

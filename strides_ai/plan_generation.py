@@ -142,6 +142,7 @@ def build_plan_generation_prompt(
     freeform_text: str,
     units: UnitSystem = DEFAULT_UNIT_SYSTEM,
     training_state_text: str = "",
+    readiness_text: str = "",
 ) -> str:
     cfg = MODES.get(mode, MODES["running"])
     sections = [
@@ -193,6 +194,9 @@ def build_plan_generation_prompt(
 
     if training_state_text:
         sections.append(training_state_text)
+
+    if readiness_text:
+        sections.append(readiness_text)
 
     if recent_activities:
         log = build_training_log(recent_activities, mode, units)

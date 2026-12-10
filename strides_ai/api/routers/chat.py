@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+from datetime import date as date_cls, timedelta
 import queue
 from typing import AsyncIterator
 from uuid import uuid4
@@ -17,9 +18,11 @@ from ...db import activities as act_crud
 from ...db import chat_turns
 from ...db import memories as mem_crud
 from ...db import profiles as prof_crud
+from ...db import readiness as readiness_crud
 from ...db import settings as settings_crud
 from ...db.engine import get_engine, get_session
 from ...profile import profile_to_text
+from ...readiness import BASELINE_DAYS, PROMPT_WINDOW_DAYS, compute_baselines
 from ..conversations import ConversationCoordinator
 
 router = APIRouter()
@@ -68,6 +71,12 @@ def _build_chat_system(session: Session, mode: str) -> str:
     profile = profile_to_text(profile_fields, mode, units)
     coach_voice = (profile_fields or {}).get("coach_voice", "")
     activities = [r.model_dump() for r in act_crud.get_all(session)]
+    today = date_cls.today()
+    readiness_start = (today - timedelta(days=BASELINE_DAYS + PROMPT_WINDOW_DAYS)).isoformat()
+    readiness_end = (today + timedelta(days=1)).isoformat()
+    readiness_rows = [
+        r.model_dump() for r in readiness_crud.list_range(session, readiness_start, readiness_end)
+    ]
     return build_system(
         profile,
         [r.model_dump() for r in memories],
@@ -75,6 +84,7 @@ def _build_chat_system(session: Session, mode: str) -> str:
         activities=activities,
         coach_voice=coach_voice,
         units=units,
+        readiness=readiness_rows,
     )
 
 
@@ -127,8 +137,30 @@ async def chat(
             activity = act_crud.get(session, activity_id)
             if activity is None:
                 raise HTTPException(status_code=404, detail=f"Activity {activity_id} not found")
+            day_readiness = None
+            day_baselines = None
+            if activity.date:
+                try:
+                    when = date_cls.fromisoformat(activity.date[:10])
+                except ValueError:
+                    when = None
+                if when is not None:
+                    r_row = readiness_crud.get(session, when.isoformat())
+                    if r_row is not None:
+                        day_readiness = r_row.model_dump()
+                        r_start = (when - timedelta(days=BASELINE_DAYS - 1)).isoformat()
+                        r_hist = [
+                            r.model_dump()
+                            for r in readiness_crud.list_range(session, r_start, when.isoformat())
+                        ]
+                        day_baselines = compute_baselines(r_hist, when)
             activity_cards.append(
-                build_activity_card(activity.model_dump(), settings_crud.get_unit_system(session))
+                build_activity_card(
+                    activity.model_dump(),
+                    settings_crud.get_unit_system(session),
+                    readiness=day_readiness,
+                    readiness_baselines=day_baselines,
+                )
             )
             activity_displays.append(
                 f"📎 Activity: {activity.name or 'Untitled'} ({activity.date or '?'})"
