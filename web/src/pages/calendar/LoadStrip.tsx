@@ -1,4 +1,6 @@
 import { hrefFor } from "../../nav";
+import LoadRatioBar from "../../ui/LoadRatioBar";
+import { LOAD_RATIO_ZONE_LABELS } from "../../ui/loadRatio";
 import type { TrainingState } from "./types";
 
 export default function LoadStrip({ state }: { state: TrainingState }) {
@@ -7,9 +9,9 @@ export default function LoadStrip({ state }: { state: TrainingState }) {
   const t = state.thresholds;
   const zone =
     ratio === null ? null
-    : ratio > t.acwr_high ? { label: "High fatigue", color: "text-red-400" }
-    : ratio < t.acwr_low ? { label: "Fresh / detraining", color: "text-gray-400" }
-    : { label: "Optimal", color: "text-green-400" };
+    : ratio > t.acwr_high ? { label: LOAD_RATIO_ZONE_LABELS.high, color: "text-red-400" }
+    : ratio < t.acwr_low ? { label: LOAD_RATIO_ZONE_LABELS.low, color: "text-gray-400" }
+    : { label: LOAD_RATIO_ZONE_LABELS.optimal, color: "text-green-400" };
   const ul = state.unit; // hours of moving time per day
   const hard = state.conflicts.filter(c => c.hard).length;
   const soft = state.conflicts.filter(c => !c.hard);
@@ -18,7 +20,12 @@ export default function LoadStrip({ state }: { state: TrainingState }) {
       <span>CTL <b className="text-blue-400">{ctl.toFixed(1)}</b> {ul}/d</span>
       <span>ATL <b className="text-red-400">{atl.toFixed(1)}</b> {ul}/d</span>
       {zone && ratio !== null && (
-        <span>Ratio <b className={zone.color}>{ratio.toFixed(2)}</b> · {zone.label}</span>
+        <span className="inline-flex items-center gap-2">
+          <span>
+            Ratio <b className={`tabular-nums ${zone.color}`}>{ratio.toFixed(2)}</b> · {zone.label}
+          </span>
+          <LoadRatioBar ratio={ratio} thresholds={t} compact className="w-20" />
+        </span>
       )}
       {hard > 0 && <span className="text-amber-400">⚠ {hard} workout(s) on blocked/race days</span>}
       {soft.slice(0, 2).map((c, i) => (
