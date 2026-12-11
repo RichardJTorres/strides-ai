@@ -1,8 +1,10 @@
+import type { ReactNode } from "react";
 import type { ThemeConfig } from "../App";
 import { PENDING_CHAT_DRAFT_KEY } from "../pages/chatActivityHandoff";
 import type { DigestMetric, InsightStatus, InsightsDigest } from "./api";
 import { useInsights } from "./useInsights";
 import { Notice } from "../ui/states";
+import LoadRatioBar from "../ui/LoadRatioBar";
 import { useUnits } from "../UnitsContext";
 
 const STATUS_STYLE: Record<InsightStatus, { label: string; cls: string }> = {
@@ -26,11 +28,22 @@ const TILE_IDS = ["volume.distance", "volume.ramp", "volume.freq", "load.ctl", "
 
 const ARROW = { up: "▲", down: "▼", flat: "▬" } as const;
 
-function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function Tile({
+  label,
+  value,
+  sub,
+  extra,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+  extra?: ReactNode;
+}) {
   return (
     <div className="bg-gray-800/60 rounded-md px-3 py-2 min-w-0">
       <div className="text-[11px] text-gray-500 leading-tight">{label}</div>
       <div className="text-gray-100 font-semibold tabular-nums">{value}</div>
+      {extra}
       {sub && <div className="text-[11px] text-gray-500 tabular-nums leading-tight">{sub}</div>}
     </div>
   );
@@ -53,7 +66,17 @@ function StatStrip({ digest }: { digest: InsightsDigest }) {
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
       {tiles.map((m) => (
-        <Tile key={m.id} label={m.label} value={m.formatted} sub={metricSub(m)} />
+        <Tile
+          key={m.id}
+          label={m.label}
+          value={m.formatted}
+          sub={metricSub(m)}
+          extra={
+            m.id === "load.acwr" && m.value != null ? (
+              <LoadRatioBar ratio={m.value} compact className="mt-1.5" />
+            ) : undefined
+          }
+        />
       ))}
       {race && (
         <Tile label={race.name} value={`${race.days_out} d`} sub={`race on ${race.date}`} />

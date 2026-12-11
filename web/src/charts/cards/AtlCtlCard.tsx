@@ -4,6 +4,8 @@ import ChartCard from "../ChartCard";
 import { filterDatasetByRange } from "../dateFilter";
 import type { AtlCtlDataset, LoadContext } from "../api";
 import { LifetimeUnavailable, EmptyInRange } from "./EmptyState";
+import LoadRatioBar from "../../ui/LoadRatioBar";
+import { LOAD_RATIO_ZONE_LABELS } from "../../ui/loadRatio";
 
 interface Props {
   dataset: AtlCtlDataset;
@@ -20,9 +22,9 @@ function ratioZone(
   ratio: number,
   t: { acwr_low: number; acwr_high: number } = DEFAULT_THRESHOLDS,
 ): { label: string; color: string } {
-  if (ratio > t.acwr_high) return { label: "⚠ High fatigue", color: "#ef4444" };
-  if (ratio < t.acwr_low) return { label: "↓ Detraining", color: "#9ca3af" };
-  return { label: "✓ Optimal", color: "#22c55e" };
+  if (ratio > t.acwr_high) return { label: `⚠ ${LOAD_RATIO_ZONE_LABELS.high}`, color: "#ef4444" };
+  if (ratio < t.acwr_low) return { label: `↓ ${LOAD_RATIO_ZONE_LABELS.low}`, color: "#9ca3af" };
+  return { label: `✓ ${LOAD_RATIO_ZONE_LABELS.optimal}`, color: "#22c55e" };
 }
 
 function ATLTooltip({
@@ -140,14 +142,17 @@ export default function AtlCtlCard({ dataset, since, until, isAllTime, loadConte
         </div>
       </div>
       {latestZone && (
-        <div>
-          <div className="text-[10px] text-gray-500 uppercase tracking-wider">ATL/CTL Ratio</div>
-          <div className="text-lg font-semibold" style={{ color: "#a78bfa" }}>
+        <div className="min-w-[160px] flex-1 max-w-[240px]">
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="text-[10px] text-gray-500 uppercase tracking-wider">ATL/CTL Ratio</div>
+            <div className="text-xs font-medium" style={{ color: latestZone.color }}>
+              {latestZone.label}
+            </div>
+          </div>
+          <div className="text-lg font-semibold tabular-nums leading-tight" style={{ color: "#a78bfa" }}>
             {latest.ratio!.toFixed(2)}
           </div>
-          <div className="text-xs" style={{ color: latestZone.color }}>
-            {latestZone.label}
-          </div>
+          <LoadRatioBar ratio={latest.ratio} thresholds={th} showLabels showValue className="mt-1" />
         </div>
       )}
       {hasProjection && (
@@ -174,7 +179,7 @@ export default function AtlCtlCard({ dataset, since, until, isAllTime, loadConte
           {" · "}
           <span className="text-red-400">high fatigue &gt;{th.acwr_high}</span>
           {" · "}
-          <span className="text-gray-400">detraining &lt;{th.acwr_low}</span>
+          <span className="text-gray-400">fresh &lt;{th.acwr_low}</span>
           {showProjection && " · dashed = projected from planned workouts"}
         </>
       }

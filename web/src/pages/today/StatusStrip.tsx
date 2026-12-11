@@ -1,6 +1,7 @@
 import { hrefFor } from "../../nav";
 import { SPORTS_BY_MODE, WEEK_STATUS_TEXT, type Progress, type WeekStatus } from "../../progress/api";
 import Badge from "../../ui/Badge";
+import LoadRatioBar from "../../ui/LoadRatioBar";
 import { formatDate } from "../../ui/format";
 import { useTheme, type Mode } from "../../ui/theme";
 import type { TrainingState } from "../calendar/types";
@@ -139,28 +140,29 @@ export default function StatusStrip({ mode, trainingState, nextRace, progress, a
           {zone && <Badge tone={zone.tone}>{zone.label}</Badge>}
         </div>
         {load && load.ctl !== null && load.atl !== null ? (
-          <div className="mt-2">
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <div className="text-[11px] text-gray-500">CTL</div>
-                <div className="text-lg font-semibold text-blue-400 leading-tight">
-                  {load.ctl.toFixed(1)}
-                  <span className="text-[10px] font-normal text-gray-500 ml-0.5">{unit}/d</span>
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] text-gray-500">ATL</div>
-                <div className="text-lg font-semibold text-red-400 leading-tight">
-                  {load.atl.toFixed(1)}
-                  <span className="text-[10px] font-normal text-gray-500 ml-0.5">{unit}/d</span>
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] text-gray-500">Ratio</div>
-                <div className={`text-lg font-semibold leading-tight ${zone?.colorClass ?? "text-gray-200"}`}>
-                  {load.ratio !== null ? load.ratio.toFixed(2) : "—"}
-                </div>
-              </div>
+          <div className="mt-1.5">
+            <div className="flex items-baseline gap-2">
+              <span className={`text-xl font-bold leading-tight tabular-nums ${zone?.colorClass ?? "text-gray-200"}`}>
+                {load.ratio !== null ? load.ratio.toFixed(2) : "—"}
+              </span>
+              <span className="text-xs text-gray-500">load ratio</span>
+            </div>
+            {load.ratio !== null && (
+              <LoadRatioBar
+                ratio={load.ratio}
+                thresholds={trainingState?.thresholds}
+                showLabels
+                showValue
+                className="mt-1.5"
+              />
+            )}
+            <div className="mt-2 pt-1.5 border-t border-gray-800/80 flex items-center gap-3 text-xs text-gray-500 tabular-nums">
+              <span>
+                CTL <b className="font-medium text-blue-400">{load.ctl.toFixed(1)}</b> {unit}/d
+              </span>
+              <span>
+                ATL <b className="font-medium text-red-400">{load.atl.toFixed(1)}</b> {unit}/d
+              </span>
             </div>
             {conflictCount > 0 && (
               <p className="mt-1.5 text-xs text-amber-400 truncate">
