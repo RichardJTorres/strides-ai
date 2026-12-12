@@ -15,6 +15,14 @@ help:
 	@echo "  make web       Run the Vite frontend only   (localhost:5173)"
 	@echo "  make test      Run the test suite"
 	@echo ""
+	@echo "  Local background service (macOS launchd)"
+	@echo "  make service-status  Show status of server & updater agents"
+	@echo "  make service-logs    Tail server and updater logs"
+	@echo "  make service-update  Pull origin/main, rebuild, and restart now"
+	@echo "  make service-restart Restart the background server"
+	@echo "  make service-start   Start/enable server & updater agents"
+	@echo "  make service-stop    Stop/disable server & updater agents"
+	@echo ""
 
 # ── Install ───────────────────────────────────────────────────────────────────
 .PHONY: install
@@ -56,6 +64,34 @@ web: web/node_modules
 test: $(VENV)/bin/activate web/node_modules
 	$(PY) -m pytest tests/ -v
 	cd web && npm test
+
+# ── Local background service (macOS launchd) ──────────────────────────────────
+LAUNCH_DOMAIN  := gui/$(shell id -u)
+SERVER_PLIST   := $(HOME)/Library/LaunchAgents/com.strides-ai.server.plist
+UPDATER_PLIST  := $(HOME)/Library/LaunchAgents/com.strides-ai.updater.plist
+SERVICE_LOGDIR := $(HOME)/Library/Logs/strides-ai
+
+.PHONY: service-status service-logs service-update service-restart service-start service-stop
+
+service-status:
+	@launchctl list | grep strides-ai || echo "No strides-ai launchd agents loaded."
+
+service-logs:
+	tail -f $(SERVICE_LOGDIR)/server.log $(SERVICE_LOGDIR)/updater.log
+
+service-update:
+	$(HOME)/.local/bin/strides-ai-local-update
+
+service-restart:
+	launchctl kickstart -k $(LAUNCH_DOMAIN)/com.strides-ai.server
+
+service-start:
+	launchctl bootstrap $(LAUNCH_DOMAIN) $(SERVER_PLIST)
+	launchctl bootstrap $(LAUNCH_DOMAIN) $(UPDATER_PLIST)
+
+service-stop:
+	-launchctl bootout $(LAUNCH_DOMAIN) $(SERVER_PLIST)
+	-launchctl bootout $(LAUNCH_DOMAIN) $(UPDATER_PLIST)
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 .PHONY: _check_env

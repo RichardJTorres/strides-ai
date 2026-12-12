@@ -368,7 +368,30 @@ def test_travel_and_other_entries_are_not_planned_workouts():
         {"date": "2026-06-10", "kind": "event", "workout_type": "Cycling Event", "id": 4},
         {"date": "2026-06-10", "kind": "rest", "workout_type": "Rest", "id": 3},
     ]
-    assert [p.entry_id for p in planned_workouts_from_rows(rows)] == [3]
+    assert [p.entry_id for p in planned_workouts_from_rows(rows)] == [4, 3]
+
+
+def test_event_matches_same_sport_activity_while_remaining_unscored():
+    rows = [
+        {
+            "date": PAST.isoformat(),
+            "kind": "event",
+            "workout_type": "Cycling Event",
+            "distance_km": 80.0,
+            "id": 1,
+        }
+    ]
+    acts = [
+        ComplianceActivity(id=5, date=PAST, sport_type="Run", distance_m=5000.0),
+        ComplianceActivity(id=6, date=PAST, sport_type="Ride", distance_m=82500.0),
+    ]
+    days = compute_range_compliance(planned_workouts_from_rows(rows), acts, TODAY)
+    assert len(days) == 1
+    assert days[0].entry_id == 1
+    assert days[0].status is ComplianceStatus.UNSCORED
+    assert days[0].matched_activity_id == 6
+    assert days[0].actual_distance_km == 82.5
+    assert summarize_compliance(days).total_scored == 0
 
 
 def test_event_is_unscored_and_does_not_steal_same_day_workout_activity():
@@ -388,11 +411,62 @@ def test_event_is_unscored_and_does_not_steal_same_day_workout_activity():
             "id": 2,
         },
     ]
-    acts = [{"id": 9, "date": PAST.isoformat(), "sport_type": "WeightTraining", "distance_m": None}]
-    days = compute_range_compliance(
-        planned_workouts_from_rows(rows),
-        [ComplianceActivity(id=9, date=PAST, sport_type="WeightTraining", distance_m=None)],
-        TODAY,
+    days = {
+        d.entry_id: d
+        for d in compute_range_compliance(
+            planned_workouts_from_rows(rows),
+            [ComplianceActivity(id=9, date=PAST, sport_type="WeightTraining", distance_m=None)],
+            TODAY,
+        )
+    }
+    assert days[1].status is ComplianceStatus.UNSCORED and days[1].matched_activity_id is None
+    assert days[2].status is ComplianceStatus.COMPLETED and days[2].matched_activity_id == 9
+
+
+def test_same_day_event_and_workout_each_match_their_own_activity():
+    rows = [
+        {"date": PAST.isoformat(), "kind": "event", "workout_type": "Cycling Event", "id": 1},
+        {"date": PAST.isoformat(), "kind": "workout", "workout_type": "Strength", "id": 2},
+    ]
+    acts = [
+        ComplianceActivity(id=6, date=PAST, sport_type="Ride", distance_m=50000.0),
+        ComplianceActivity(id=9, date=PAST, sport_type="WeightTraining", distance_m=None),
+    ]
+    days = {
+        d.entry_id: d
+        for d in compute_range_compliance(planned_workouts_from_rows(rows), acts, TODAY)
+    }
+    assert days[1].status is ComplianceStatus.UNSCORED and days[1].matched_activity_id == 6
+    assert days[2].status is ComplianceStatus.COMPLETED and days[2].matched_activity_id == 9
+
+
+def test_scored_workout_claims_activity_before_same_sport_or_other_event():
+    rows = [
+        {"date": PAST.isoformat(), "kind": "event", "workout_type": "Cycling Event", "id": 1},
+        {"date": PAST.isoformat(), "kind": "workout", "workout_type": "Easy Ride", "id": 2},
+    ]
+    acts = [ComplianceActivity(id=6, date=PAST, sport_type="Ride", distance_m=30000.0)]
+    days = {
+        d.entry_id: d
+        for d in compute_range_compliance(planned_workouts_from_rows(rows), acts, TODAY)
+    }
+    assert days[2].status is ComplianceStatus.COMPLETED and days[2].matched_activity_id == 6
+    assert days[1].status is ComplianceStatus.UNSCORED and days[1].matched_activity_id is None
+
+    other_rows = [
+        {"date": PAST.isoformat(), "kind": "event", "workout_type": "Event", "id": 3},
+        {"date": PAST.isoformat(), "kind": "workout", "workout_type": "Strength", "id": 4},
+    ]
+    other_acts = [ComplianceActivity(id=9, date=PAST, sport_type="WeightTraining", distance_m=None)]
+    other_days = {
+        d.entry_id: d
+        for d in compute_range_compliance(planned_workouts_from_rows(other_rows), other_acts, TODAY)
+    }
+    assert (
+        other_days[4].status is ComplianceStatus.COMPLETED
+        and other_days[4].matched_activity_id == 9
     )
-    assert len(days) == 1 and days[0].entry_id == 2
-    assert days[0].status is ComplianceStatus.COMPLETED and days[0].matched_activity_id == 9
+    assert (
+        other_days[3].status is ComplianceStatus.UNSCORED
+        and other_days[3].matched_activity_id is None
+    )

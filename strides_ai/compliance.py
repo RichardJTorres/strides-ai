@@ -66,7 +66,9 @@ class PlannedWorkout:
     workout_type: str
     distance_km: Optional[float]
     entry_id: Optional[int] = None
-    kind: str = "workout"  # workout | race | rest (travel / other entries are never scored)
+    kind: str = (
+        "workout"  # workout | race | event | rest (travel / other entries are never matched)
+    )
     result_activity_id: Optional[int] = None  # a race's athlete-confirmed result
 
 
@@ -177,6 +179,22 @@ def compute_day_compliance(
             note,
         )
 
+    # 0b. An event is never scored against the streak/consistency totals, but matches a
+    #     same-sport activity (or any remaining activity for sport="other") so the calendar
+    #     combines the logged activity with the event instead of showing it separately.
+    if planned.kind == "event":
+        if matched is not None:
+            note = "Matching activity logged for event"
+        elif planned.date >= today:
+            note = "Event day"
+        else:
+            note = "Event — no matching activity logged"
+        return day(
+            ComplianceStatus.UNSCORED,
+            matched.distance_m / 1000 if matched and matched.distance_m is not None else None,
+            note,
+        )
+
     # 1. UNSCORED — unconditional, regardless of date or match.
     if group is SportGroup.UNSCORED:
         actual_km = _summed_km(qualifying)
@@ -250,15 +268,25 @@ def compute_range_compliance(
     def order(item):
         _, p = item
         group = classify_workout_type(p.workout_type)
-        return 0 if p.kind == "race" else (2 if group is SportGroup.AMBIGUOUS else 1)
+        if p.kind == "race":
+            return 0
+        if group is SportGroup.UNSCORED:
+            return 5
+        if p.kind == "event":
+            return 2 if group in (SportGroup.RUN, SportGroup.RIDE) else 4
+        return 3 if group is SportGroup.AMBIGUOUS else 1
 
     for idx, p in sorted(enumerate(planned_workouts), key=order):
         pool = by_date.get(p.date, [])
         if p.kind != "race":
             pool = [a for a in pool if a.id not in claimed[p.date]]
-        results[idx] = compute_day_compliance(p, pool, today, units)
+        result = compute_day_compliance(p, pool, today, units)
+        results[idx] = result
         group = classify_workout_type(p.workout_type)
-        if p.kind != "race" and group is not SportGroup.UNSCORED:
+        if p.kind == "event":
+            if result.matched_activity_id is not None:
+                claimed[p.date].add(result.matched_activity_id)
+        elif p.kind != "race" and group is not SportGroup.UNSCORED:
             claimed[p.date] |= {a.id for a in _qualifying(group, pool)}
     return [r for r in results if r is not None]
 
@@ -319,8 +347,8 @@ def planned_workouts_from_rows(rows: list[dict]) -> list[PlannedWorkout]:
         except ValueError:
             continue
         kind = row.get("kind") or "workout"
-        if kind not in ("workout", "race", "rest"):
-            continue  # event, travel and other entries are not scored
+        if kind not in ("workout", "race", "event", "rest"):
+            continue  # travel and other entries are not matched or scored
         out.append(
             PlannedWorkout(
                 date=d,
