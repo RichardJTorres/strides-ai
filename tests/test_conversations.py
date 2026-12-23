@@ -77,7 +77,7 @@ def test_failure_and_delayed_cancellation(tmp_db, cancel):
     history = db.get_recent_messages(mode="running")
     # The app's note is stored beside the reply, never in it.
     assert [m["content"] for m in history] == ["hello", ""]
-    assert history[-1]["notice"] == ("interrupted" if cancel else "failed")
+    assert history[-1]["notice"] == ("cancelled" if cancel else "failed")
     coordinator.release(coordinator.acquire("running"))
 
 
@@ -293,7 +293,14 @@ def test_explicit_cancel_keeps_partial_text(tmp_db):
     assert coordinator.cancel("running") is True
     turn.worker.join(3)
     last = db.get_recent_messages(mode="running")[-1]
-    assert (last["content"], last["notice"]) == ("partial", "interrupted")
+    assert (last["content"], last["notice"]) == ("partial", "cancelled")
+    events = [str(c) for c in turn.tokens.queue]
+    assert any(
+        e.startswith("[NOTICE]")
+        and '"code": "cancelled"' in e
+        and "You stopped this response." in e
+        for e in events
+    )
     assert coordinator.cancel("running") is False
 
 
@@ -358,3 +365,160 @@ def test_pending_modes_lists_running_and_unseen_turns(tmp_db):
     assert client.get("/api/chat/pending").json() == {"modes": ["cycling"]}  # done, not yet seen
     client.get("/api/chat/active?mode=cycling")  # reading it marks it delivered
     assert client.get("/api/chat/pending").json() == {"modes": []}
+
+
+@pytest.mark.parametrize("error_cls", [InterruptedError, RuntimeError])
+def test_cancel_before_admission_returns_499_without_persisting(tmp_db, error_cls):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from strides_ai.api.routers import chat
+
+    entered = threading.Event()
+
+    class SlowPrepareBackend:
+        label = "fake"
+
+        def prepare_turn(self, system, message, attachments=None):
+            entered.set()
+            assert self.cancel_event.wait(3)
+            # Covers both direct InterruptedError and SDK-wrapped errors (e.g. APIConnectionError).
+            raise error_cls("cancelled")
+
+    coordinator = ConversationCoordinator(lambda mode: SlowPrepareBackend())
+    app = FastAPI()
+    app.state.conversations = coordinator
+    app.include_router(chat.router, prefix="/api")
+    client = TestClient(app)
+
+    response_box = []
+
+    def send():
+        response_box.append(
+            client.post("/api/chat", data={"message": "cancel me", "mode": "running"})
+        )
+
+    worker = threading.Thread(target=send)
+    worker.start()
+    assert entered.wait(2)
+    assert client.post("/api/chat/cancel?mode=running").json() == {"cancelled": True}
+    worker.join(3)
+    assert response_box and response_box[0].status_code == 499
+    assert db.get_recent_messages(mode="running") == []
+    # Lock was released cleanly so the next turn is accepted.
+    coordinator.release(coordinator.acquire("running"))
+
+
+def test_backstop_timeout_records_deadline_notice(tmp_db, monkeypatch):
+    from strides_ai.api import conversations as conv_mod
+
+    monkeypatch.setattr(conv_mod, "_backstop_seconds", lambda _turn: -1.0)
+
+    class SlowBackend:
+        label = "fake"
+
+        def stream_turn(self, system, message, on_token, attachments=None):
+            on_token("partial")
+            return "partial", [], []
+
+    coordinator = ConversationCoordinator(lambda mode: SlowBackend())
+    turn = coordinator.acquire("running")
+    coordinator.start(turn, "prompt", "hello", "hello", None)
+    turn.worker.join(3)
+    last = db.get_recent_messages(mode="running")[-1]
+    assert (last["content"], last["notice"]) == ("", "deadline")
+
+
+def test_cancelled_notice_text_is_distinct_from_interrupted():
+    from strides_ai.turn_notice import notice_text
+
+    assert notice_text("cancelled") == "You stopped this response."
+    assert notice_text("cancelled") != notice_text("interrupted")
+
+
+def test_cancellable_transport_aborts_blocked_reads_and_preserves_timeouts():
+    import socket
+    import time
+
+    import httpx
+    from httpcore._backends.sync import SyncStream
+
+    from strides_ai.backends.base import _attach_cancellable_transport
+
+    for case in ("before_headers", "mid_stream", "timeout"):
+        s1, s2 = socket.socketpair()
+        cancel = threading.Event()
+
+        class PairBackend:
+            def connect_tcp(self, *args, **kwargs):
+                return SyncStream(s1)
+
+        client = httpx.Client(timeout=0.25 if case == "timeout" else 10.0)
+        client._transport._pool._network_backend = PairBackend()
+        _attach_cancellable_transport(client, lambda: cancel)
+
+        def server(sock=s2, kind=case):
+            try:
+                sock.recv(4096)
+                if kind == "mid_stream":
+                    sock.sendall(
+                        b"HTTP/1.1 200 OK\r\n"
+                        b"Content-Type: text/event-stream\r\n"
+                        b"Transfer-Encoding: chunked\r\n\r\n"
+                        b"7\r\ndata: a\r\n"
+                    )
+                time.sleep(2.0)
+            finally:
+                sock.close()
+
+        threading.Thread(target=server, daemon=True).start()
+        seen = []
+        started = time.monotonic()
+
+        def worker():
+            try:
+                with client.stream("GET", "http://example.com/") as resp:
+                    for chunk in resp.iter_bytes():
+                        seen.append(("chunk", chunk))
+            except BaseException as exc:
+                seen.append(("exc", type(exc).__name__, time.monotonic() - started))
+
+        thread = threading.Thread(target=worker)
+        thread.start()
+        if case != "timeout":
+            time.sleep(0.08)
+            cancel.set()
+        thread.join(2.0)
+        client.close()
+        assert not thread.is_alive()
+        if case == "timeout":
+            assert seen[-1][0] == "exc" and seen[-1][1] == "ReadTimeout"
+        else:
+            if case == "mid_stream":
+                assert ("chunk", b"data: a") in seen
+            assert seen[-1][0] == "exc" and seen[-1][1] == "InterruptedError"
+            assert seen[-1][2] < 0.8
+
+
+def test_bounded_turn_classifies_error_after_cancel_as_cancelled():
+    from strides_ai.backends.base import BaseBackend
+
+    class StallOnCancelBackend(BaseBackend):
+        label = "fake"
+        supports_attachments = False
+
+        def __init__(self):
+            self._history = []
+
+        def stream_turn(self, system, user_input, on_token, attachments=None):
+            self.cancel_event.set()
+            raise TimeoutError("socket timed out during cancel")
+
+        def _stateless_turn(self, system, user_input, on_token):
+            return "", None
+
+    backend = StallOnCancelBackend()
+    backend.cancel_event = threading.Event()
+    with pytest.raises(TimeoutError):
+        backend.stream_turn("system", "hi", lambda _: None)
+    assert backend._budget.stop_reason == "cancelled"
+    assert backend._budget.notice is None

@@ -194,6 +194,7 @@ class OllamaBackend(BaseBackend):
             for _ in range(2):  # the second pass is the retry without tools
                 retry_without_tools = False
                 with httpx.Client(timeout=self._timeout()) as client:
+                    self._attach_cancellable_transport(client)
                     with self._transport_stream(
                         lambda: client.stream("POST", f"{self._host}/api/chat", json=body),
                         validate=lambda response: (

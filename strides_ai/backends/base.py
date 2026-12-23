@@ -1,6 +1,8 @@
 """Abstract base class for LLM backends."""
 
 import logging
+import selectors
+import time
 from abc import ABC, abstractmethod
 from typing import Callable
 
@@ -437,6 +439,125 @@ def _check_proposed_changes(changes: dict, mode: str | None = None) -> list:
         ]
 
 
+class _CancellableStream:
+    """Wrap an httpcore/httpcore2 sync stream so blocking reads notice cancel_event promptly."""
+
+    _POLL_S = 0.1
+
+    def __init__(self, inner, get_cancel_event):
+        self._inner = inner
+        self._get_cancel_event = get_cancel_event
+
+    def _check_cancelled(self) -> None:
+        event = self._get_cancel_event()
+        if event is not None and event.is_set():
+            raise InterruptedError("cancelled")
+
+    def _wait_readable(self, timeout: float | None) -> float | None:
+        event = self._get_cancel_event()
+        if event is None:
+            return timeout
+        if event.is_set():
+            raise InterruptedError("cancelled")
+        if timeout is not None and timeout <= 0:
+            return timeout
+        sock = self._inner.get_extra_info("socket")
+        if sock is None:
+            return timeout
+        if hasattr(sock, "pending") and sock.pending() > 0:
+            return timeout
+        deadline = None if timeout is None else time.monotonic() + timeout
+        try:
+            with selectors.DefaultSelector() as sel:
+                sel.register(sock, selectors.EVENT_READ)
+                while True:
+                    if event.is_set():
+                        raise InterruptedError("cancelled")
+                    wait = self._POLL_S
+                    if deadline is not None:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            # Tiny non-zero timeout preserves ReadTimeout (0.0 raises BlockingIOError).
+                            return 1e-6
+                        wait = min(wait, remaining)
+                    if sel.select(wait):
+                        return None if deadline is None else max(1e-6, deadline - time.monotonic())
+        except InterruptedError:
+            raise
+        except (OSError, ValueError):
+            return timeout
+
+    def read(self, max_bytes: int, timeout: float | None = None) -> bytes:
+        remaining = self._wait_readable(timeout)
+        self._check_cancelled()
+        return self._inner.read(max_bytes, timeout=remaining)
+
+    def write(self, buffer: bytes, timeout: float | None = None) -> None:
+        self._check_cancelled()
+        self._inner.write(buffer, timeout=timeout)
+
+    def close(self) -> None:
+        self._inner.close()
+
+    def start_tls(self, *args, **kwargs):
+        self._check_cancelled()
+        tls_stream = self._inner.start_tls(*args, **kwargs)
+        return _CancellableStream(tls_stream, self._get_cancel_event)
+
+    def get_extra_info(self, info: str):
+        return self._inner.get_extra_info(info)
+
+
+class _CancellableNetworkBackend:
+    """Wrap an httpcore/httpcore2 SyncBackend so every opened stream checks cancel_event."""
+
+    def __init__(self, inner, get_cancel_event):
+        self._inner = inner
+        self._get_cancel_event = get_cancel_event
+
+    def _check_cancelled(self) -> None:
+        event = self._get_cancel_event()
+        if event is not None and event.is_set():
+            raise InterruptedError("cancelled")
+
+    def connect_tcp(self, *args, **kwargs):
+        self._check_cancelled()
+        return _CancellableStream(self._inner.connect_tcp(*args, **kwargs), self._get_cancel_event)
+
+    def connect_unix_socket(self, *args, **kwargs):
+        self._check_cancelled()
+        return _CancellableStream(
+            self._inner.connect_unix_socket(*args, **kwargs), self._get_cancel_event
+        )
+
+    def sleep(self, seconds: float) -> None:
+        event = self._get_cancel_event()
+        if event is None:
+            self._inner.sleep(seconds)
+            return
+        if event.wait(seconds):
+            raise InterruptedError("cancelled")
+
+
+def _attach_cancellable_transport(http_client, get_cancel_event) -> None:
+    """Install _CancellableNetworkBackend on an httpx/httpx2 Client's connection pools."""
+    if http_client is None:
+        return
+    transports = []
+    default_transport = getattr(http_client, "_transport", None)
+    if default_transport is not None:
+        transports.append(default_transport)
+    mounts = getattr(http_client, "_mounts", None)
+    if isinstance(mounts, dict):
+        transports.extend(t for t in mounts.values() if t is not None)
+    for transport in transports:
+        pool = getattr(transport, "_pool", None)
+        backend = getattr(pool, "_network_backend", None)
+        if backend is None or isinstance(backend, _CancellableNetworkBackend):
+            continue
+        pool._network_backend = _CancellableNetworkBackend(backend, get_cancel_event)
+
+
 class BaseBackend(ABC):
     """
     A backend wraps one LLM provider and manages its own conversation history.
@@ -642,15 +763,17 @@ class BaseBackend(ABC):
         self._count_spent = True
         return self._count_request(system, history, tools)
 
+    def _attach_cancellable_transport(self, http_client) -> None:
+        _attach_cancellable_transport(http_client, lambda: getattr(self, "cancel_event", None))
+
     def _transport_call(self, call):
         """Retry transport setup only; tool execution is always outside this boundary."""
-        import time
-
         for attempt in range(self.limits.retries + 1):
             self._tick()
             try:
                 return call()
             except Exception as exc:
+                self._check_cancelled()
                 status = getattr(exc, "status_code", getattr(exc, "code", None))
                 if status is None:
                     status = getattr(getattr(exc, "response", None), "status_code", None)

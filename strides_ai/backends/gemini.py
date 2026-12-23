@@ -269,6 +269,8 @@ class GeminiBackend(BaseBackend):
             api_key=api_key,
             http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=1)),
         )
+        api_client = getattr(self._client, "_api_client", None)
+        self._attach_cancellable_transport(getattr(api_client, "_httpx_client", None))
         self._model = model
         # Convert neutral history (role: user/assistant, content: str) to Gemini Content objects
         self._history: list[types.Content] = []
@@ -424,6 +426,7 @@ class GeminiBackend(BaseBackend):
                                         fc_parts.append(part)
                         break  # success
                     except ClientError as exc:
+                        self._check_cancelled()
                         if exc.code != 429 or collected_text or fc_parts:
                             raise
                         if attempt == self.limits.retries:
@@ -446,12 +449,14 @@ class GeminiBackend(BaseBackend):
                         )
                         break  # success
                     except ClientError as exc:
+                        self._check_cancelled()
                         if exc.code != 429:
                             raise
                         if attempt == self.limits.retries:
                             raise TurnStop("retry_limit", "Transport retry limit reached.") from exc
                         self._budget.record.retry(_RETRY_DELAY_S)
                         wait(_RETRY_DELAY_S)
+                self._check_cancelled()
                 self._budget.record.first_event()  # a finished reply is never discarded
                 self._record_usage(resp)
                 if resp.candidates:

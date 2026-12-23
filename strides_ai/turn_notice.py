@@ -19,9 +19,8 @@ NOTICE_TEXT = {
     "provider_error": "Chat failed — resend your message to try again.",
     "failed": "Chat failed — resend your message to try again.",
     "interrupted": "Chat interrupted — resend your message to generate a full response.",
+    "cancelled": "You stopped this response.",
 }
-# A turn that was cancelled reads the same as one a restart interrupted.
-NOTICE_TEXT["cancelled"] = NOTICE_TEXT["interrupted"]
 
 
 def notice_text(code: str | None) -> str | None:
