@@ -1,11 +1,10 @@
 """Data source registry.
 
-Each DataSource encapsulates one external data provider (Strava, HEVY).
+Each DataSource encapsulates one external data provider (Strava).
 Register new sources via register_source(); core logic never needs to change.
 """
 
 from .base import DataSource
-from .hevy import HevySource
 from .strava import StravaSource
 
 # ── Registry ──────────────────────────────────────────────────────────────────
@@ -37,7 +36,6 @@ def get_source(name: str) -> DataSource:
 #   from ...sources import strava_source
 
 strava_source: StravaSource = register_source(StravaSource())
-hevy_source: HevySource = register_source(HevySource())
 
 
 # ── Resolution helper ─────────────────────────────────────────────────────────

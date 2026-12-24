@@ -64,10 +64,6 @@ interface Activity {
   deep_dive_completed_at: string | null;
   deep_dive_model: string | null;
   user_notes: string | null;
-  // Lifting fields
-  exercises_json?: string | null;
-  total_volume_kg?: number | null;
-  total_sets?: number | null;
 }
 
 interface Props {
@@ -101,7 +97,6 @@ const PLAN_STATUS: Record<ComplianceDay["status"], { text: string; tone: "succes
 /** What was planned for the activity's day and how it compared: the link back to the Calendar. */
 function PlannedBlock({ date, activityId }: { date: string; activityId: number }) {
   const units = useUnits();
-  // HEVY sessions can have no date; there is nothing to look up for those.
   const { data } = useApi<{ days: ComplianceDay[] }>(
     date ? `/api/calendar/compliance?start_date=${date}&end_date=${date}` : null,
   );
@@ -141,19 +136,8 @@ function PlannedBlock({ date, activityId }: { date: string; activityId: number }
 
 type SortKey =
   | "date" | "name" | "distance_m" | "moving_time_s" | "avg_pace_s_per_km" | "avg_hr" | "elevation_gain_m"
-  | "climb_m_per_km" | "total_volume_kg" | "total_sets";
+  | "climb_m_per_km";
 type SortDir = "asc" | "desc";
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function formatSet(s: any, units: ReturnType<typeof useUnits>): string {
-  const weight = s.weight_kg != null ? units.fmt(s.weight_kg, "mass", { decimals: 1 }) : "BW";
-  if (s.reps != null) return `${weight} × ${s.reps}`;
-  if (s.duration_seconds != null) return `${weight} × ${s.duration_seconds}s`;
-  if (s.distance_meters != null) {
-    return `${weight} × ${units.fmt(s.distance_meters, "elevation")}`;
-  }
-  return weight;
-}
 
 function isRide(sportType: string | null | undefined): boolean {
   return sportGroup(sportType) === "ride";
@@ -280,68 +264,6 @@ function HrZonesBar({ a }: { a: Activity }) {
   );
 }
 
-/** Exercise breakdown panel section for lifting workouts. */
-function ExerciseBreakdown({ exercises_json }: { exercises_json: string }) {
-  const units = useUnits();
-  const [showAll, setShowAll] = useState(false);
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let exercises: any[] = [];
-  try {
-    exercises = JSON.parse(exercises_json);
-  } catch {
-    return null;
-  }
-  if (exercises.length === 0) return null;
-
-  const visible = showAll ? exercises : exercises.slice(0, 3);
-  const hasMore = exercises.length > 3;
-
-  return (
-    <section className="space-y-3">
-      <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Exercises</h4>
-      <div className="space-y-4">
-        {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-        {visible.map((ex: any, i: number) => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const warmupSets = (ex.sets ?? []).filter((s: any) => s.type === "warmup");
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const workingSets = (ex.sets ?? []).filter((s: any) => s.type !== "warmup");
-          const muscleGroup = ex.muscle_group ?? ex.primary_muscle_group ?? "";
-          return (
-            <div key={i} className="border-l-2 border-gray-700 pl-3">
-              <div className="flex items-baseline justify-between gap-2 mb-1.5">
-                <span className="text-sm font-medium text-gray-200">{ex.title ?? ex.name ?? "Exercise"}</span>
-                {muscleGroup && (
-                  <span className="text-xs text-gray-500 shrink-0">{muscleGroup}</span>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-x-3 gap-y-1">
-                {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                {warmupSets.map((s: any, j: number) => (
-                  <span key={`w${j}`} className="text-xs text-gray-600 italic">{formatSet(s, units)}</span>
-                ))}
-                {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                {workingSets.map((s: any, j: number) => (
-                  <span key={j} className="text-xs text-gray-400">{formatSet(s, units)}</span>
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      {hasMore && !showAll && (
-        <button
-          onClick={() => setShowAll(true)}
-          className="text-xs text-gray-500 hover:text-gray-300 transition-colors"
-        >
-          Show all {exercises.length} exercises
-        </button>
-      )}
-    </section>
-  );
-}
-
 export default function Activities({ mode, theme, lastSyncAt, onSynced, routeParam }: Props) {
   const units = useUnits();
   const [activities, setActivities] = useState<Activity[]>([]);
@@ -361,10 +283,8 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState("");
 
-  const isLifting = mode === "lifting";
   const [modeOnly, setModeOnly] = useState(false);
   const showAllView = !modeOnly;
-  const isLiftingView = isLifting && modeOnly;
 
   // Sorting
   const [sortKey, setSortKey] = useState<SortKey>("date");
@@ -390,7 +310,6 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
   const [notesError, setNotesError] = useState(false);
 
   const selectedActivity = activities.find((a) => a.id === selectedId) ?? null;
-  const isLiftingActivity = selectedActivity?.sport_type === "WeightTraining";
 
   useEffect(() => {
     let cancelled = false;
@@ -553,7 +472,7 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
     if (dateFrom) rows = rows.filter((a) => a.date >= dateFrom);
     if (dateTo)   rows = rows.filter((a) => a.date <= dateTo);
     const minDistM = minDist ? units.toSI(parseFloat(minDist), "distance") : null;
-    if (modeOnly && !isLifting && minDistM != null) rows = rows.filter((a) => (a.distance_m ?? 0) >= minDistM);
+    if (modeOnly && minDistM != null) rows = rows.filter((a) => (a.distance_m ?? 0) >= minDistM);
 
     return [...rows].sort((a, b) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -564,7 +483,7 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
       if (av > bv) return sortDir === "asc" ? 1 : -1;
       return 0;
     });
-  }, [activities, activeType, search, dateFrom, dateTo, minDist, sortKey, sortDir, isLifting, modeOnly, units]);
+  }, [activities, activeType, search, dateFrom, dateTo, minDist, sortKey, sortDir, modeOnly, units]);
 
   const baselines = useMemo(() => buildBaselines(activities), [activities]);
   const labelsOf = (a: Activity): ActivityLabels => labelsFor(a, baselines);
@@ -585,7 +504,7 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
     );
   }
 
-  const filtersActive = activeType || search || dateFrom || dateTo || (modeOnly && !isLifting && minDist);
+  const filtersActive = activeType || search || dateFrom || dateTo || (modeOnly && minDist);
 
   // ── Panel helpers ────────────────────────────────────────────────────────
 
@@ -617,18 +536,12 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
     selectedActivity.hr_zone_1_pct !== null
   );
 
-  // Count distinct exercises from exercises_json
-  function exerciseCount(a: Activity): number {
-    if (!a.exercises_json) return 0;
-    try { return JSON.parse(a.exercises_json).length; } catch { return 0; }
-  }
-
   return (
     <div className="flex flex-col h-full p-6 gap-3">
       {/* Header */}
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-gray-100">
-          {isLifting ? "Sessions" : "Activities"}{" "}
+          Activities{" "}
           <span className="text-sm font-normal text-gray-400">
             ({filtered.length}{filtersActive ? ` of ${activities.length}` : ""})
           </span>
@@ -688,7 +601,7 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
           title="To date"
           className={`rounded-md bg-gray-900 border border-gray-700 px-3 py-1.5 text-sm text-gray-100 ${focusClass}`}
         />
-        {modeOnly && !isLifting && (
+        {modeOnly && (
           <input
             type="number"
             placeholder={`Min ${units.label("distance")}`}
@@ -744,16 +657,6 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
                     <Th label={`Climb (${units.label("climb_rate")})`} col="climb_m_per_km" right />
                     <th className="px-4 py-2 font-medium whitespace-nowrap text-right"></th>
                   </>
-                ) : isLiftingView ? (
-                  <>
-                    <Th label="Date"        col="date" />
-                    <Th label="Name"        col="name" />
-                    <Th label={`Volume (${units.label("mass")})`} col="total_volume_kg" right />
-                    <Th label="Time"        col="moving_time_s"    right />
-                    <Th label="Sets"        col="total_sets"       right />
-                    <th className="px-4 py-2 font-medium whitespace-nowrap text-right text-gray-400">Exercises</th>
-                    <th className="px-4 py-2 font-medium whitespace-nowrap text-right"></th>
-                  </>
                 ) : (
                   <>
                     <Th label="Date"      col="date" />
@@ -772,10 +675,10 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
             <tbody className="divide-y divide-gray-800">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={showAllView ? 10 : isLiftingView ? 7 : 9} className="px-4 py-8 text-center text-gray-500">
+                  <td colSpan={showAllView ? 10 : 9} className="px-4 py-8 text-center text-gray-500">
                     {activities.length === 0
-                      ? `No ${isLifting ? "sessions" : "activities"} yet. Sync to bring them in.`
-                      : `No ${isLifting ? "sessions" : "activities"} match your filters.`}
+                      ? "No activities yet. Sync to bring them in."
+                      : "No activities match your filters."}
                   </td>
                 </tr>
               ) : (
@@ -807,55 +710,36 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
                       {a.analysis_summary && (
                         <p className="text-xs text-gray-500 mt-0.5 max-w-xs truncate">{a.analysis_summary}</p>
                       )}
-                      {!isLiftingView && (a.cardiac_decoupling_pct !== null || a.effort_efficiency_score !== null) && (
+                      {(a.cardiac_decoupling_pct !== null || a.effort_efficiency_score !== null) && (
                         <div className="flex gap-1 mt-1 flex-wrap">
                           <DecouplingBadge val={a.cardiac_decoupling_pct} />
                           <EfficiencyBadge val={a.effort_efficiency_score} />
                         </div>
                       )}
                     </td>
-                    {isLiftingView ? (
-                      <>
-                        <td className="px-4 py-2 text-right text-gray-100">
-                          {units.fmt(a.total_volume_kg, "mass", { withLabel: false })}
-                        </td>
-                        <td className="px-4 py-2 text-right text-gray-400">
-                          {formatDuration(a.moving_time_s)}
-                        </td>
-                        <td className="px-4 py-2 text-right text-gray-400">
-                          {a.total_sets ?? "—"}
-                        </td>
-                        <td className="px-4 py-2 text-right text-gray-400">
-                          {exerciseCount(a) || "—"}
-                        </td>
-                      </>
-                    ) : (
-                      <>
-                        <td className="px-4 py-2 text-right text-gray-100">
-                          {units.fmt(a.distance_m || 0, "distance", { withLabel: false })}
-                          <LabelChip label={lbl.distance} />
-                        </td>
-                        <td className="px-4 py-2 text-right text-gray-400">
-                          {formatDuration(a.moving_time_s)}
-                          <LabelChip label={lbl.time} />
-                        </td>
-                        <td className="px-4 py-2 text-right text-gray-400">
-                          {paceOrSpeed(a)}
-                          <LabelChip label={lbl.pace} />
-                        </td>
-                        <td className="px-4 py-2 text-right text-gray-400">
-                          {a.avg_hr ?? "—"}
-                          <LabelChip label={lbl.hr} />
-                        </td>
-                        <td className="px-4 py-2 text-right text-gray-400">
-                          {units.fmt(a.elevation_gain_m, "elevation", { withLabel: false })}
-                        </td>
-                        <td className="px-4 py-2 text-right text-gray-400">
-                          {units.fmt(a.climb_m_per_km, "climb_rate", { withLabel: false })}
-                          <LabelChip label={lbl.climb} />
-                        </td>
-                      </>
-                    )}
+                    <td className="px-4 py-2 text-right text-gray-100">
+                      {units.fmt(a.distance_m || 0, "distance", { withLabel: false })}
+                      <LabelChip label={lbl.distance} />
+                    </td>
+                    <td className="px-4 py-2 text-right text-gray-400">
+                      {formatDuration(a.moving_time_s)}
+                      <LabelChip label={lbl.time} />
+                    </td>
+                    <td className="px-4 py-2 text-right text-gray-400">
+                      {paceOrSpeed(a)}
+                      <LabelChip label={lbl.pace} />
+                    </td>
+                    <td className="px-4 py-2 text-right text-gray-400">
+                      {a.avg_hr ?? "—"}
+                      <LabelChip label={lbl.hr} />
+                    </td>
+                    <td className="px-4 py-2 text-right text-gray-400">
+                      {units.fmt(a.elevation_gain_m, "elevation", { withLabel: false })}
+                    </td>
+                    <td className="px-4 py-2 text-right text-gray-400">
+                      {units.fmt(a.climb_m_per_km, "climb_rate", { withLabel: false })}
+                      <LabelChip label={lbl.climb} />
+                    </td>
                     <td className="px-4 py-2 text-right" onClick={(e) => e.stopPropagation()}>
                       <button
                         onClick={() => openPanel(a.id)}
@@ -890,17 +774,15 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-gray-100 font-semibold truncate">{selectedActivity.name || "Activity"}</h3>
-                  {!isLiftingActivity && (
-                    <a
-                      href={`https://www.strava.com/activities/${selectedActivity.id}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      className="text-xs text-orange-500 hover:text-orange-400 transition-colors shrink-0"
-                    >
-                      Strava ↗
-                    </a>
-                  )}
+                  <a
+                    href={`https://www.strava.com/activities/${selectedActivity.id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="text-xs text-orange-500 hover:text-orange-400 transition-colors shrink-0"
+                  >
+                    Strava ↗
+                  </a>
                 </div>
                 <p className="text-xs text-gray-500 mt-0.5">
                   {formatDate(selectedActivity.date, "weekday")}
@@ -932,58 +814,32 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
               <PlannedBlock date={selectedActivity.date} activityId={selectedActivity.id} />
 
               {/* Basic stats row */}
-              {isLiftingActivity ? (
-                <div className="grid grid-cols-4 gap-2">
-                  <MetricTile
-                    label={`Volume (${units.label("mass")})`}
-                    value={units.fmt(selectedActivity.total_volume_kg, "mass", { withLabel: false })}
-                  />
-                  <MetricTile
-                    label="Time"
-                    value={formatDuration(selectedActivity.moving_time_s)}
-                  />
-                  <MetricTile
-                    label="Sets"
-                    value={selectedActivity.total_sets != null ? String(selectedActivity.total_sets) : "—"}
-                  />
-                  <MetricTile
-                    label="Exercises"
-                    value={String(exerciseCount(selectedActivity) || "—")}
-                  />
-                </div>
-              ) : (
-                <div className="grid grid-cols-4 gap-2">
-                  <MetricTile
-                    label="Distance"
-                    value={units.fmt(selectedActivity.distance_m || 0, "distance")}
-                    sub={selectedLabels?.distance ? `${selectedLabels.distance.text} · ${selectedLabels.distance.detail.split(" (")[0]}` : undefined}
-                    color={selectedLabels?.distance?.tone}
-                  />
-                  <MetricTile
-                    label="Time"
-                    value={formatDuration(selectedActivity.moving_time_s)}
-                    sub={selectedLabels?.time ? `${selectedLabels.time.text} · ${selectedLabels.time.detail.split(" (")[0]}` : undefined}
-                    color={selectedLabels?.time?.tone}
-                  />
-                  <MetricTile
-                    label={mode === "cycling" || isRide(selectedActivity.sport_type) ? "Speed" : "Pace"}
-                    value={paceOrSpeed(selectedActivity, mode === "cycling")}
-                    sub={selectedLabels?.pace ? `${selectedLabels.pace.text} · ${selectedLabels.pace.detail}` : undefined}
-                    color={selectedLabels?.pace?.tone}
-                  />
-                  <MetricTile
-                    label="Avg HR"
-                    value={selectedActivity.avg_hr ? `${Math.round(selectedActivity.avg_hr)} bpm` : "—"}
-                    sub={selectedLabels?.hr ? `${selectedLabels.hr.text} · ${selectedLabels.hr.detail}` : undefined}
-                    color={selectedLabels?.hr?.tone}
-                  />
-                </div>
-              )}
-
-              {/* Exercise breakdown — lifting only */}
-              {isLiftingActivity && selectedActivity.exercises_json && (
-                <ExerciseBreakdown exercises_json={selectedActivity.exercises_json} />
-              )}
+              <div className="grid grid-cols-4 gap-2">
+                <MetricTile
+                  label="Distance"
+                  value={units.fmt(selectedActivity.distance_m || 0, "distance")}
+                  sub={selectedLabels?.distance ? `${selectedLabels.distance.text} · ${selectedLabels.distance.detail.split(" (")[0]}` : undefined}
+                  color={selectedLabels?.distance?.tone}
+                />
+                <MetricTile
+                  label="Time"
+                  value={formatDuration(selectedActivity.moving_time_s)}
+                  sub={selectedLabels?.time ? `${selectedLabels.time.text} · ${selectedLabels.time.detail.split(" (")[0]}` : undefined}
+                  color={selectedLabels?.time?.tone}
+                />
+                <MetricTile
+                  label={mode === "cycling" || isRide(selectedActivity.sport_type) ? "Speed" : "Pace"}
+                  value={paceOrSpeed(selectedActivity, mode === "cycling")}
+                  sub={selectedLabels?.pace ? `${selectedLabels.pace.text} · ${selectedLabels.pace.detail}` : undefined}
+                  color={selectedLabels?.pace?.tone}
+                />
+                <MetricTile
+                  label="Avg HR"
+                  value={selectedActivity.avg_hr ? `${Math.round(selectedActivity.avg_hr)} bpm` : "—"}
+                  sub={selectedLabels?.hr ? `${selectedLabels.hr.text} · ${selectedLabels.hr.detail}` : undefined}
+                  color={selectedLabels?.hr?.tone}
+                />
+              </div>
 
               {/* Analysis summary */}
               {selectedActivity.analysis_summary && (
@@ -993,24 +849,22 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
                 </div>
               )}
 
-              {/* Activity streams chart — cardio activities */}
-              {!isLiftingActivity && (
-                <Suspense
-                  fallback={
-                    <div className="rounded-lg border border-gray-800 bg-gray-900/50 px-4 py-6 text-center text-xs text-gray-500">
-                      Loading stream chart…
-                    </div>
-                  }
-                >
-                  <ActivityStreamsChart
-                    activityId={selectedActivity.id}
-                    analysisStatus={selectedActivity.analysis_status}
-                  />
-                </Suspense>
-              )}
+              {/* Activity streams chart */}
+              <Suspense
+                fallback={
+                  <div className="rounded-lg border border-gray-800 bg-gray-900/50 px-4 py-6 text-center text-xs text-gray-500">
+                    Loading stream chart…
+                  </div>
+                }
+              >
+                <ActivityStreamsChart
+                  activityId={selectedActivity.id}
+                  analysisStatus={selectedActivity.analysis_status}
+                />
+              </Suspense>
 
-              {/* Cardio metrics grid — running/cycling only */}
-              {!isLiftingActivity && hasMetrics && (
+              {/* Cardio metrics grid */}
+              {hasMetrics && (
                 <section className="space-y-3">
                   <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Computed Metrics</h4>
 
@@ -1082,8 +936,8 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
                 </section>
               )}
 
-              {/* No analysis yet — running/cycling only */}
-              {!isLiftingActivity && !hasMetrics && selectedActivity.analysis_status !== "done" && (
+              {/* No analysis yet */}
+              {!hasMetrics && selectedActivity.analysis_status !== "done" && (
                 <p className="text-sm text-gray-600">
                   {selectedActivity.analysis_status === "skipped"
                     ? "No stream data available for this activity."

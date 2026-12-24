@@ -1,9 +1,9 @@
 # Strides AI
 
-A self-hosted AI endurance coach. Strides AI pulls your activity history from Strava (and,
-optionally, your lifting sessions from HEVY) into a local SQLite database, analyses every
-activity, and gives you a coach you can chat with. The coach can see your training, remember
-what you tell it, and write workouts straight onto your training calendar.
+A self-hosted AI endurance coach. Strides AI pulls your activity history from Strava into a local
+SQLite database, analyses every activity, and gives you a coach you can chat with. The coach can
+see your training, remember what you tell it, and write workouts straight onto your training
+calendar.
 
 It runs on your own machine. You bring the API keys: Claude (default), Gemini or ChatGPT in
 the cloud, or any model you run locally with Ollama.
@@ -40,9 +40,8 @@ the cloud, or any model you run locally with Ollama.
 - **Planning helpers.** Nutrition advice per workout or event, route checks for Strava and
   RideWithGPS routes (with automatic distance and elevation preview), and `.zwo` export of
   structured indoor rides for Zwift.
-- **Coaching modes.** Running, Cycling, Hybrid (running and cycling) and Lifting (HEVY). The
-  mode chooses which activities the coach and analytics focus on and how the coach talks about
-  them.
+- **Coaching modes.** Running, Cycling, and Hybrid (running and cycling). The mode chooses which
+  activities the coach and analytics focus on and how the coach talks about them.
 - **Metric or imperial.** Everything is stored once in SI units and converted for display and
   for the coach.
 - **Usage tracking.** Settings shows the tokens used and the estimated cost of every LLM call,
@@ -106,7 +105,6 @@ All configuration is in `.env`. See [`.env.example`](.env.example) for a comment
 | `OLLAMA_HOST` | No | Ollama address, default `http://localhost:11434` |
 | `CLAUDE_MODEL` / `GEMINI_MODEL` / `OPENAI_MODEL` / `OLLAMA_MODEL` | No | Starting model per provider. Claude defaults to `claude-sonnet-4-6`, OpenAI to `gpt-4o`, and Gemini and Ollama to the first model the provider lists. You can also pick a model in **Settings**. |
 | `THINKING_EFFORT` | No | `off`, `low`, `medium` (default) or `high`: how much the model reasons on each chat turn |
-| `HEVY_API_KEY` | For Lifting mode | Requires a HEVY Pro subscription |
 | `CHAT_LIMITS` | No | JSON overrides for per-turn limits (see [Advanced: chat limits](#advanced-chat-limits)) |
 | `PORT` | No | API port, default `8000`. The Vite dev proxy always targets `localhost:8000`, so with `make dev` the UI only works if you leave this as 8000. |
 | `STRIDES_DATA_DIR` | No | Where local data lives, default `~/.strides_ai` |
@@ -141,9 +139,9 @@ Everything is stored locally in `~/.strides_ai/` (or `STRIDES_DATA_DIR`):
 | `uploads/` | Files you attach in chat |
 | `backups/` | Database backups some migrations write before they change data |
 
-Strides AI has no server of its own. Your data goes to Strava and HEVY (to fetch activities) and
-to the LLM provider you pick. Each chat turn sends your profile, memories, recent training and
-calendar to that provider. Ollama keeps everything on your machine.
+Strides AI has no server of its own. Your data goes to Strava (to fetch activities) and to the LLM
+provider you pick. Each chat turn sends your profile, memories, recent training and calendar to
+that provider. Ollama keeps everything on your machine.
 
 ## Architecture
 
@@ -157,8 +155,8 @@ strides_ai/
    ├── backends/                      Claude, Gemini, OpenAI, Ollama behind one BaseBackend
    │      └── tools: save_memory, update_profile, update_training_plan
    │                 + read-only lookups (lookup_tools.py)
-   ├── sources/                       Strava, HEVY, route providers
-   ├── analysis.py, hevy_analysis.py  per-activity metrics, deep dives
+   ├── sources/                       Strava and route providers
+   ├── analysis.py                    per-activity metrics, deep dives
    ├── training_state.py              load (CTL/ATL), ramp, off weeks, capacity
    ├── coaching_principles.py         how the coach builds a block
    ├── compliance.py, progress.py     plan vs. actual, streak, records
@@ -191,7 +189,7 @@ strides_ai/          Python package (FastAPI app, backends, analysis, db)
   backends/          LLM provider adapters, model capability lookup, pricing
   db/                SQLModel models and data-access modules
   analytics/         chart datasets
-  sources/           Strava, HEVY, RideWithGPS / Strava routes
+  sources/           Strava, RideWithGPS / Strava routes
 alembic/             database migrations (run automatically on startup)
 web/src/             React frontend
   pages/             one folder or file per tab (today/, calendar/, profile/, charts/, Chat.tsx, …)

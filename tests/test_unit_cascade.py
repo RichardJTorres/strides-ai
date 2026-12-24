@@ -88,14 +88,6 @@ def test_training_log_imperial_cycling_speed():
     assert "18.6 mph" in log
 
 
-def test_training_log_imperial_lifting_volume():
-    row = _run(sport_type="WeightTraining", total_volume_kg=1000.0, total_sets=12)
-    log = build_training_log([row], "lifting", I)
-    assert "VOLUME(lb)" in log
-    assert "2205" in log
-    assert "lb cumulative volume" in log
-
-
 def test_older_activity_summary_uses_selected_units():
     from datetime import date
 

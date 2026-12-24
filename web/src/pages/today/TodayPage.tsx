@@ -28,7 +28,6 @@ interface Props {
 
 export default function TodayPage({ mode, lastSyncAt, onSynced }: Props) {
   const theme = useTheme();
-  const isLifting = mode === "lifting";
 
   const todayStr = useMemo(() => dateToStr(new Date()), []);
   const weekAheadStr = useMemo(() => addDays(todayStr, 7), [todayStr]);
@@ -53,38 +52,28 @@ export default function TodayPage({ mode, lastSyncAt, onSynced }: Props) {
     setLoading(true);
     setLoadError(null);
     try {
-      if (isLifting) {
-        const acts = await fetchJson<DashboardActivity[]>(`/api/activities?mode=${mode}`, { signal });
-        if (signal?.aborted) return;
-        setActivities(acts);
-        setTrainingState(null);
-        setUpcomingEntries([]);
-        setComplianceDays([]);
-        setHasLoaded(true);
-      } else {
-        const [acts, state, entries, comp] = await Promise.all([
-          fetchJson<DashboardActivity[]>(`/api/activities?mode=${mode}`, { signal }),
-          fetchJson<TrainingState>(`/api/calendar/training-state?mode=${mode}`, { signal }),
-          fetchJson<Entry[]>(`/api/calendar/entries?start_date=${todayStr}&end_date=${weekAheadStr}`, { signal }),
-          fetchJson<{ days: ComplianceDay[] }>(
-            `/api/calendar/compliance?start_date=${todayStr}&end_date=${todayStr}`,
-            { signal },
-          ),
-        ]);
-        if (signal?.aborted) return;
-        setActivities(acts);
-        setTrainingState(state);
-        setUpcomingEntries(entries);
-        setComplianceDays(comp.days ?? []);
-        setHasLoaded(true);
-      }
+      const [acts, state, entries, comp] = await Promise.all([
+        fetchJson<DashboardActivity[]>(`/api/activities?mode=${mode}`, { signal }),
+        fetchJson<TrainingState>(`/api/calendar/training-state?mode=${mode}`, { signal }),
+        fetchJson<Entry[]>(`/api/calendar/entries?start_date=${todayStr}&end_date=${weekAheadStr}`, { signal }),
+        fetchJson<{ days: ComplianceDay[] }>(
+          `/api/calendar/compliance?start_date=${todayStr}&end_date=${todayStr}`,
+          { signal },
+        ),
+      ]);
+      if (signal?.aborted) return;
+      setActivities(acts);
+      setTrainingState(state);
+      setUpcomingEntries(entries);
+      setComplianceDays(comp.days ?? []);
+      setHasLoaded(true);
     } catch (e) {
       if (signal?.aborted) return;
       setLoadError(e instanceof Error ? e.message : "Failed to load dashboard.");
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [isLifting, mode, todayStr, weekAheadStr]);
+  }, [mode, todayStr, weekAheadStr]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -236,44 +225,29 @@ export default function TodayPage({ mode, lastSyncAt, onSynced }: Props) {
           <div className="space-y-5">
             {/* Status Strip */}
             <StatusStrip
-              mode={mode}
               trainingState={trainingState}
               nextRace={nextRace}
               progress={progressState.data}
-              activityCount={activities.length}
             />
 
             {/* Primary Content: Planned Session + Most Recent Activity */}
-            {isLifting ? (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
-                <RecentActivityCard
-                  mode={mode}
-                  activity={recentActivity}
-                  onActivityUpdated={handleActivityUpdated}
-                />
-                <PromptStartersCard starters={promptStarters} />
-              </div>
-            ) : (
-              <>
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
-                  <TodaySessionCard
-                    todayStr={todayStr}
-                    todayEntries={todayEntries}
-                    nextPlanned={nextPlanned}
-                    complianceByEntry={complianceByEntry}
-                    matchedActivities={matchedActivities}
-                    isBlockedToday={isBlockedToday}
-                    onUpdated={() => setRefreshKey((k) => k + 1)}
-                  />
-                  <RecentActivityCard
-                    mode={mode}
-                    activity={recentActivity}
-                    onActivityUpdated={handleActivityUpdated}
-                  />
-                </div>
-                <PromptStartersCard starters={promptStarters} />
-              </>
-            )}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+              <TodaySessionCard
+                todayStr={todayStr}
+                todayEntries={todayEntries}
+                nextPlanned={nextPlanned}
+                complianceByEntry={complianceByEntry}
+                matchedActivities={matchedActivities}
+                isBlockedToday={isBlockedToday}
+                onUpdated={() => setRefreshKey((k) => k + 1)}
+              />
+              <RecentActivityCard
+                mode={mode}
+                activity={recentActivity}
+                onActivityUpdated={handleActivityUpdated}
+              />
+            </div>
+            <PromptStartersCard starters={promptStarters} />
           </div>
         )}
       </div>

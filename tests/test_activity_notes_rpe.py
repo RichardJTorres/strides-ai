@@ -13,7 +13,6 @@ from strides_ai.analysis import build_precomputed_brief, condense_streams_for_de
 from strides_ai.api.routers.analysis import NotesRequest, save_notes
 from strides_ai.db import activities as crud
 from strides_ai.db.engine import get_engine
-from strides_ai.sources.hevy import HevySource
 
 
 def _patch(activity_id: int, payload: dict) -> None:
@@ -91,8 +90,8 @@ def test_strava_resync_does_not_overwrite_user_rpe_with_null(tmp_db, sample_acti
     assert _get(1001).perceived_exertion == 6.0
 
 
-def test_upsert_canonical_and_hevy_preserve_user_rpe_on_null(tmp_db):
-    from strides_ai.activity_types import CardioActivity, StrengthActivity
+def test_upsert_canonical_preserves_user_rpe_on_null(tmp_db):
+    from strides_ai.activity_types import CardioActivity
 
     cardio = CardioActivity(
         id=3001,
@@ -104,44 +103,15 @@ def test_upsert_canonical_and_hevy_preserve_user_rpe_on_null(tmp_db):
         moving_time_s=1500,
         perceived_exertion=None,
     )
-    strength = StrengthActivity(
-        id=3002,
-        source="hevy",
-        name="Canonical Lift",
-        date="2026-06-15",
-        sport_type="WeightTraining",
-        moving_time_s=2400,
-        perceived_exertion=None,
-    )
     with Session(get_engine()) as session:
         crud.upsert_canonical(session, cardio)
-        crud.upsert_canonical(session, strength)
-        crud.upsert_hevy(
-            session,
-            {"id": 3003, "name": "Hevy Push", "date": "2026-06-15", "perceived_exertion": None},
-        )
 
     _patch(3001, {"perceived_exertion": 7})
-    _patch(3002, {"perceived_exertion": 8.5})
-    _patch(3003, {"perceived_exertion": 9})
 
     with Session(get_engine()) as session:
         crud.upsert_canonical(session, cardio)
-        crud.upsert_canonical(session, strength)
-        crud.upsert_hevy(
-            session,
-            {
-                "id": 3003,
-                "name": "Hevy Push Updated",
-                "date": "2026-06-15",
-                "perceived_exertion": None,
-            },
-        )
 
     assert _get(3001).perceived_exertion == 7.0
-    assert _get(3002).perceived_exertion == 8.5
-    assert _get(3003).name == "Hevy Push Updated"
-    assert _get(3003).perceived_exertion == 9.0
 
 
 def test_deep_dive_prompts_include_rpe_when_present():
@@ -171,28 +141,6 @@ def test_deep_dive_prompts_include_rpe_when_present():
         streams, activity_no_rpe
     )
     assert "Perceived exertion (RPE)" not in build_precomputed_brief(streams, activity_no_rpe)
-
-
-def test_hevy_deep_dive_prompt_includes_rpe_and_notes(tmp_db):
-    from strides_ai.db.models import Activity
-
-    row = Activity(
-        id=5001,
-        name="Upper Push",
-        date="2026-06-15",
-        sport_type="WeightTraining",
-        source="hevy",
-        total_volume_kg=3000.0,
-        total_sets=12,
-        perceived_exertion=8.5,
-        user_notes="Shoulders felt crisp",
-        exercises_json=json.dumps(
-            [{"title": "Bench Press", "sets": [{"weight_kg": 80, "reps": 8, "type": "normal"}]}]
-        ),
-    )
-    _, content = HevySource().build_deep_dive_content(row, backend=None)
-    assert "Perceived exertion (RPE): 8.5/10" in content
-    assert "Athlete notes: Shoulders felt crisp" in content
 
 
 def test_notes_rpe_http_boundary(tmp_db, sample_activity):

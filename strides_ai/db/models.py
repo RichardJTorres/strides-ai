@@ -6,7 +6,7 @@ import sqlalchemy as sa
 from sqlmodel import Column, Field, SQLModel
 
 # Re-export groupings for existing callers; the canonical taxonomy is source-independent.
-from ..activity_types import CYCLE_TYPES, LIFT_TYPES, RUN_TYPES, SportType
+from ..activity_types import CYCLE_TYPES, RUN_TYPES, SportType
 from ..units import Measurement, Quantity, UnitSystem, measure
 
 # field name -> (quantity, scale from the stored value to the quantity's canonical SI unit)
@@ -53,7 +53,6 @@ class Activity(MeasuredModel, SQLModel, table=True):
         "avg_pace_s_per_km": (Quantity.PACE, 1.0),
         "pace_fade_s_per_km": (Quantity.PACE_DELTA, 1.0),
         "climb_m_per_km": (Quantity.CLIMB_RATE, 1.0),
-        "total_volume_kg": (Quantity.MASS, 1.0),
     }
 
     id: int = Field(primary_key=True)
@@ -93,12 +92,6 @@ class Activity(MeasuredModel, SQLModel, table=True):
     deep_dive_model: Optional[str] = None
     analysis_status: Optional[str] = None
     user_notes: Optional[str] = None
-
-    # HEVY (weightlifting) columns
-    external_id: Optional[str] = None
-    exercises_json: Optional[str] = None
-    total_volume_kg: Optional[float] = None
-    total_sets: Optional[int] = None
 
 
 class ActivityStream(SQLModel, table=True):
@@ -391,27 +384,6 @@ class PlanRow(MeasuredModel):
         "distance_km": (Quantity.DISTANCE, 1000.0),
         "elevation_m": (Quantity.ELEVATION, 1.0),
     }
-
-
-class ExerciseTemplate(SQLModel, table=True):
-    """HEVY exercise template metadata (cached locally).
-
-    Workouts only carry ``exercise_template_id``; the muscle group lives on
-    the template. Refreshable via /api/hevy/templates/sync.
-    """
-
-    __tablename__ = "exercise_templates"
-
-    id: str = Field(primary_key=True)  # HEVY template UUID/hex string
-    title: Optional[str] = None
-    type: Optional[str] = None
-    primary_muscle_group: Optional[str] = None
-    secondary_muscle_groups: Optional[str] = None  # JSON-encoded list
-    is_custom: Optional[int] = None
-    updated_at: Optional[str] = Field(
-        default=None,
-        sa_column=Column(sa.Text, server_default=sa.text("datetime('now')")),
-    )
 
 
 class DailyReadiness(SQLModel, table=True):

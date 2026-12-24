@@ -13,10 +13,9 @@ def test_endurance_coach_and_planner_get_the_principles(mode):
     assert PLANNING_PRINCIPLES in plan_generation_system_prompt(mode=mode)
 
 
-def test_lifting_gets_no_endurance_principles():
-    assert planning_principles("lifting") == ""
-    assert "## Planning Principles" not in str(build_system("", [], mode="lifting"))
-    assert "## Planning Principles" not in plan_generation_system_prompt(mode="lifting")
+def test_unknown_mode_gets_no_endurance_principles():
+    assert planning_principles("unknown") == ""
+    assert "## Planning Principles" not in plan_generation_system_prompt(mode="unknown")
 
 
 def test_principles_start_from_proven_level_and_treat_off_weeks_as_down_weeks():

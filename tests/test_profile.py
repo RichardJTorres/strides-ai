@@ -18,7 +18,7 @@ def test_default_fields_structure():
     d = get_default_fields()
     assert set(d) >= {"personal", "goals", "availability", "injuries_and_health", "running"}
     assert set(d["running"]["bests"]) == {"5k", "10k", "half_marathon", "marathon"}
-    assert "squat_1rm" in d["lifting"]["bests"]
+    assert "ftp" in d["cycling"]["bests"]
     assert d["personal"]["max_hr"] is None
 
 
@@ -73,20 +73,20 @@ def test_shared_fields_appear_in_every_mode():
 def test_active_discipline_is_rendered_in_full_and_others_summarised():
     fields = {
         "running": {"bests": {"5k": "19:30"}, "focus": "trail", "gear": "Speedgoat 5"},
-        "lifting": {"volume": "3", "bests": {"squat_1rm": "140 kg"}, "gear": "Home gym"},
+        "cycling": {"volume": "120 km", "bests": {"ftp": "260 W"}, "gear": "Canyon Endurace"},
     }
     text = profile_to_text(fields, "running")
     assert "### Running Bests\n5K: 19:30" in text
     assert "Running focus: Trail Running" in text
     assert "### Gear\nSpeedgoat 5" in text
     assert "### Also Trains" in text
-    assert "Lifting: sessions per week: 3; Squat 1RM: 140 kg" in text
-    assert "Home gym" not in text  # inactive discipline's gear is not rendered
+    assert "Cycling: weekly distance: 120 km; FTP: 260 W" in text
+    assert "Canyon Endurace" not in text  # inactive discipline's gear is not rendered
 
-    lifting = profile_to_text(fields, "lifting")
-    assert "### Lifting Bests\nSquat 1RM: 140 kg" in lifting
-    assert "### Equipment\nHome gym" in lifting
-    assert "Running: " in lifting.split("### Also Trains")[1]
+    cycling = profile_to_text(fields, "cycling")
+    assert "### Cycling Bests\nFTP: 260 W" in cycling
+    assert "### Gear\nCanyon Endurace" in cycling
+    assert "Running: " in cycling.split("### Also Trains")[1]
 
 
 def test_hybrid_renders_running_and_cycling_without_also_trains():
@@ -124,12 +124,12 @@ def test_completeness_empty_profile():
 
 
 def test_completeness_is_scoped_to_the_mode_and_deterministic():
-    fields = {"goals": "x", "lifting": {"since": "2020"}}
+    fields = {"goals": "x", "cycling": {"since": "2020"}}
     running = profile_completeness(fields, "running")
-    lifting = profile_completeness(fields, "lifting")
-    assert all(not m["path"].startswith("lifting.") for m in running["missing"])
-    assert any(m["path"] == "lifting.volume" for m in lifting["missing"])
-    assert lifting["percent"] > running["percent"] or running["percent"] != lifting["percent"]
+    cycling = profile_completeness(fields, "cycling")
+    assert all(not m["path"].startswith("cycling.") for m in running["missing"])
+    assert any(m["path"] == "cycling.volume" for m in cycling["missing"])
+    assert cycling["percent"] > running["percent"] or running["percent"] != cycling["percent"]
     assert profile_completeness(fields, "running") == running
 
 

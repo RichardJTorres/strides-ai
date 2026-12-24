@@ -30,9 +30,6 @@ export interface DashboardActivity {
   deep_dive_report: string | null;
   deep_dive_completed_at: string | null;
   deep_dive_model: string | null;
-  exercises_json?: string | null;
-  total_volume_kg?: number | null;
-  total_sets?: number | null;
 }
 
 const RPE_SCALE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
@@ -67,23 +64,13 @@ function EfficiencyPill({ val }: { val: number | null }) {
   );
 }
 
-function exerciseCount(raw: string | null | undefined): number {
-  if (!raw) return 0;
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.length : 0;
-  } catch {
-    return 0;
-  }
-}
-
 interface Props {
   mode: Mode;
   activity: DashboardActivity | null;
   onActivityUpdated: (updated: Partial<DashboardActivity> & { id: number }) => void;
 }
 
-export default function RecentActivityCard({ mode, activity, onActivityUpdated }: Props) {
+export default function RecentActivityCard({ activity, onActivityUpdated }: Props) {
   const theme = useTheme();
   const units = useUnits();
 
@@ -143,16 +130,14 @@ export default function RecentActivityCard({ mode, activity, onActivityUpdated }
     return (
       <section className="rounded-xl border border-gray-800 bg-gray-900 p-4 sm:p-5 flex flex-col gap-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-gray-100">
-            {mode === "lifting" ? "Most Recent Session" : "Most Recent Activity"}
-          </h3>
+          <h3 className="text-sm font-semibold text-gray-100">Most Recent Activity</h3>
           <a href={hrefFor("activities")} className={`text-xs ${theme.accentClass} hover:underline`}>
-            All {mode === "lifting" ? "sessions" : "activities"} →
+            All activities →
           </a>
         </div>
         <div className="rounded-lg border border-dashed border-gray-800 bg-gray-950/40 px-4 py-6 text-center">
           <p className="text-sm text-gray-400">
-            No {mode === "lifting" ? "lifting sessions" : "activities"} logged for {theme.name} mode yet.
+            No activities logged for {theme.name} mode yet.
           </p>
           <p className="mt-1 text-xs text-gray-500">Hit &ldquo;Sync now&rdquo; above to pull your latest workouts.</p>
         </div>
@@ -160,8 +145,6 @@ export default function RecentActivityCard({ mode, activity, onActivityUpdated }
     );
   }
 
-  const isLifting =
-    mode === "lifting" || activity.sport_type === "WeightTraining" || Boolean(activity.exercises_json);
   const isRide = sportGroup(activity.sport_type) === "ride";
   const hasDirtyNotes =
     notes !== (activity.user_notes ?? "") || rpe !== (activity.perceived_exertion ?? null);
@@ -234,17 +217,13 @@ export default function RecentActivityCard({ mode, activity, onActivityUpdated }
     navigate("chat");
   }
 
-  const exercises = isLifting ? exerciseCount(activity.exercises_json) : 0;
-
   return (
     <section className="rounded-xl border border-gray-800 bg-gray-900 p-4 sm:p-5 flex flex-col gap-3.5">
       {/* Header */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <h3 className="text-sm font-semibold text-gray-100">
-              {isLifting ? "Most Recent Session" : "Most Recent Activity"}
-            </h3>
+            <h3 className="text-sm font-semibold text-gray-100">Most Recent Activity</h3>
             {activity.sport_type && (
               <span className="rounded bg-gray-800 px-1.5 py-0.5 text-[10px] font-medium text-gray-400">
                 {activity.sport_type}
@@ -269,69 +248,45 @@ export default function RecentActivityCard({ mode, activity, onActivityUpdated }
       </div>
 
       {/* Key Stats */}
-      {isLifting ? (
-        <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-lg bg-gray-800/70 px-3 py-2">
-            <div className="text-[11px] text-gray-500">Volume</div>
-            <div className="text-sm font-semibold text-gray-100">
-              {activity.total_volume_kg != null ? units.fmt(activity.total_volume_kg, "mass") : "—"}
-            </div>
-          </div>
-          <div className="rounded-lg bg-gray-800/70 px-3 py-2">
-            <div className="text-[11px] text-gray-500">Sets</div>
-            <div className="text-sm font-semibold text-gray-100">
-              {activity.total_sets ?? "—"}
-              {exercises > 0 && <span className="text-xs font-normal text-gray-500"> · {exercises} ex</span>}
-            </div>
-          </div>
-          <div className="rounded-lg bg-gray-800/70 px-3 py-2">
-            <div className="text-[11px] text-gray-500">Time</div>
-            <div className="text-sm font-semibold text-gray-100">
-              {formatDuration(activity.moving_time_s)}
-            </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div className="rounded-lg bg-gray-800/70 px-3 py-2">
+          <div className="text-[11px] text-gray-500">Distance</div>
+          <div className="text-sm font-semibold text-gray-100">
+            {activity.distance_m != null && activity.distance_m > 0
+              ? units.fmt(activity.distance_m, "distance", { decimals: 2 })
+              : "—"}
           </div>
         </div>
-      ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <div className="rounded-lg bg-gray-800/70 px-3 py-2">
-            <div className="text-[11px] text-gray-500">Distance</div>
-            <div className="text-sm font-semibold text-gray-100">
-              {activity.distance_m != null && activity.distance_m > 0
-                ? units.fmt(activity.distance_m, "distance", { decimals: 2 })
+        <div className="rounded-lg bg-gray-800/70 px-3 py-2">
+          <div className="text-[11px] text-gray-500">{isRide ? "Speed" : "Pace"}</div>
+          <div className="text-sm font-semibold text-gray-100">
+            {isRide
+              ? units.fmtSpeed(activity.avg_pace_s_per_km)
+              : activity.avg_pace_s_per_km
+                ? units.fmt(activity.avg_pace_s_per_km, "pace")
                 : "—"}
-            </div>
-          </div>
-          <div className="rounded-lg bg-gray-800/70 px-3 py-2">
-            <div className="text-[11px] text-gray-500">{isRide ? "Speed" : "Pace"}</div>
-            <div className="text-sm font-semibold text-gray-100">
-              {isRide
-                ? units.fmtSpeed(activity.avg_pace_s_per_km)
-                : activity.avg_pace_s_per_km
-                  ? units.fmt(activity.avg_pace_s_per_km, "pace")
-                  : "—"}
-            </div>
-          </div>
-          <div className="rounded-lg bg-gray-800/70 px-3 py-2">
-            <div className="text-[11px] text-gray-500">Avg HR</div>
-            <div className="text-sm font-semibold text-gray-100">
-              {activity.avg_hr != null ? `${Math.round(activity.avg_hr)} bpm` : "—"}
-            </div>
-          </div>
-          <div className="rounded-lg bg-gray-800/70 px-3 py-2">
-            <div className="text-[11px] text-gray-500">
-              {activity.elevation_gain_m != null && activity.elevation_gain_m > 0 ? "Elevation" : "Time"}
-            </div>
-            <div className="text-sm font-semibold text-gray-100">
-              {activity.elevation_gain_m != null && activity.elevation_gain_m > 0
-                ? units.fmt(activity.elevation_gain_m, "elevation")
-                : formatDuration(activity.moving_time_s)}
-            </div>
           </div>
         </div>
-      )}
+        <div className="rounded-lg bg-gray-800/70 px-3 py-2">
+          <div className="text-[11px] text-gray-500">Avg HR</div>
+          <div className="text-sm font-semibold text-gray-100">
+            {activity.avg_hr != null ? `${Math.round(activity.avg_hr)} bpm` : "—"}
+          </div>
+        </div>
+        <div className="rounded-lg bg-gray-800/70 px-3 py-2">
+          <div className="text-[11px] text-gray-500">
+            {activity.elevation_gain_m != null && activity.elevation_gain_m > 0 ? "Elevation" : "Time"}
+          </div>
+          <div className="text-sm font-semibold text-gray-100">
+            {activity.elevation_gain_m != null && activity.elevation_gain_m > 0
+              ? units.fmt(activity.elevation_gain_m, "elevation")
+              : formatDuration(activity.moving_time_s)}
+          </div>
+        </div>
+      </div>
 
       {/* Analysis Badges & Summary */}
-      {!isLifting && (activity.cardiac_decoupling_pct !== null || activity.effort_efficiency_score !== null || activity.analysis_summary) && (
+      {(activity.cardiac_decoupling_pct !== null || activity.effort_efficiency_score !== null || activity.analysis_summary) && (
         <div className="space-y-1.5">
           {(activity.cardiac_decoupling_pct !== null || activity.effort_efficiency_score !== null) && (
             <div className="flex flex-wrap items-center gap-1.5">

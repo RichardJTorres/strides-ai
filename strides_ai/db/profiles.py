@@ -1,7 +1,7 @@
 """Profile CRUD operations.
 
 The profile is one document stored as one ``profiles`` row per section
-(``shared``, ``running``, ``cycling``, ``lifting``); see ``strides_ai/profile.py``.
+(``shared``, ``running``, ``cycling``); see ``strides_ai/profile.py``.
 """
 
 import json

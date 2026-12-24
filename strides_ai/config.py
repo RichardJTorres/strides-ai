@@ -46,9 +46,6 @@ class Settings(BaseSettings):
     strava_client_id: str = ""
     strava_client_secret: str = ""
 
-    # HEVY
-    hevy_api_key: str = ""
-
     # Server
     port: int = 8000
     # Serve the interactive API docs at /docs, /redoc and /openapi.json. Off by default, since
@@ -83,7 +80,7 @@ def get_settings() -> Settings:
 
 # ── Application constants ──────────────────────────────────────────────────────
 
-VALID_MODES: frozenset[str] = frozenset({"running", "cycling", "hybrid", "lifting"})
+VALID_MODES: frozenset[str] = frozenset({"running", "cycling", "hybrid"})
 VALID_PROVIDERS: frozenset[str] = frozenset({"claude", "gemini", "ollama", "openai"})
 
 from dotenv import load_dotenv

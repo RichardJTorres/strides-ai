@@ -33,9 +33,9 @@ def _get(req, mode=None):
 def test_get_returns_defaults_completeness_and_mode_sections(tmp_db, req):
     out = _get(req)
     assert out["fields"]["running"]["bests"]["5k"] == ""
-    assert out["mode_sections"] == {"active": ["running"], "other": ["cycling", "lifting"]}
+    assert out["mode_sections"] == {"active": ["running"], "other": ["cycling"]}
     assert out["completeness"]["percent"] == 0
-    assert out["races"] == [] and set(out["updated"]) == {"shared", "running", "cycling", "lifting"}
+    assert out["races"] == [] and set(out["updated"]) == {"shared", "running", "cycling"}
     assert _get(req, "hybrid")["mode_sections"]["active"] == ["running", "cycling"]
 
 
@@ -97,10 +97,10 @@ def test_reset_shared_keeps_body_measurements_and_voice(tmp_db, req):
 
 
 def test_reset_discipline(tmp_db, req):
-    _put(req, "lifting", {"since": "2019"})
+    _put(req, "cycling", {"since": "2019"})
     with Session(get_engine()) as s:
-        router.reset_profile_section("lifting", req, s)
-    assert _get(req)["fields"]["lifting"]["since"] == ""
+        router.reset_profile_section("cycling", req, s)
+    assert _get(req)["fields"]["cycling"]["since"] == ""
 
 
 # ── max HR ────────────────────────────────────────────────────────────────────

@@ -3,14 +3,14 @@ import { useEffect, useRef } from "react";
 import { useUnits } from "../UnitsContext";
 import { useApi, type ApiState } from "../ui/api";
 
-export type Sport = "run" | "ride" | "lift";
+export type Sport = "run" | "ride";
 
 export interface ProgressRecord {
-  /** e.g. "run.longest", "lift.e1rm:Bench Press" */
+  /** e.g. "run.longest", "ride.most_climb" */
   id: string;
   sport: Sport;
   label: string;
-  /** SI: meters or kilograms. Display `formatted`, which is in the athlete's units. */
+  /** SI: meters or seconds. Display `formatted`, which is in the athlete's units. */
   value: number;
   formatted: string;
   /** The activity's date; the week's Monday for week records. */
@@ -54,7 +54,6 @@ export const SPORTS_BY_MODE: Record<string, Sport[]> = {
   running: ["run"],
   cycling: ["ride"],
   hybrid: ["run", "ride"],
-  lifting: ["lift"],
 };
 
 /**

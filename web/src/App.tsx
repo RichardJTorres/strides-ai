@@ -123,7 +123,7 @@ export default function App() {
       fetch("/api/modes").then((r) => r.json()),
     ])
       .then(([settings, modes]: [{ mode: Mode; unit_system?: string }, Record<string, ModeMeta>]) => {
-        if (settings.mode) setMode(settings.mode);
+        if (settings.mode && settings.mode in THEMES) setMode(settings.mode);
         setInitialUnits(parseUnitSystem(settings.unit_system));
         setModeMeta(modes);
       })

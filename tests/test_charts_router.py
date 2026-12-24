@@ -1,7 +1,7 @@
-"""Tests for the /charts router — API contract shape, validation, and the lifting non-regression
-guarantee. Calls the route handler function directly (bypassing TestClient/app lifespan, which
-isn't needed here and isn't used anywhere else in this test suite) with an explicit session,
-since FastAPI's Depends() defaults are just ignored when a value is passed directly."""
+"""Tests for the /charts router — API contract shape and validation. Calls the route handler
+function directly (bypassing TestClient/app lifespan, which isn't needed here and isn't used
+anywhere else in this test suite) with an explicit session, since FastAPI's Depends() defaults are
+just ignored when a value is passed directly."""
 
 from fastapi import HTTPException
 from sqlmodel import Session
@@ -60,20 +60,6 @@ def test_hybrid_response_includes_sport_specific_charts(tmp_db):
 def test_running_and_cycling_responses_include_climbing_ratio(tmp_db):
     assert "climbing_ratio" in [c.id for c in _call(mode="running")["charts"]]
     assert "climbing_ratio" in [c.id for c in _call(mode="cycling")["charts"]]
-
-
-def test_lifting_response_shape_is_unchanged(tmp_db):
-    """The typed cardio envelope must not leak into the lifting path at all."""
-    result = _call(mode="lifting")
-    assert set(result.keys()) == {
-        "weekly_volume",
-        "one_rm_progression",
-        "muscle_group_sets",
-        "weekly_sessions",
-        "rpe_trend",
-    }
-    assert "charts" not in result
-    assert "mode" not in result
 
 
 def test_cycling_datasets_identify_their_sport(tmp_db):
@@ -145,9 +131,9 @@ def _post(backend, mode="running", force=False):
         )
 
 
-def test_insights_lifting_is_400(tmp_db):
+def test_insights_unknown_mode_is_400(tmp_db):
     with pytest.raises(HTTPException) as exc:
-        _get(mode="lifting")
+        _get(mode="unknown")
     assert exc.value.status_code == 400
 
 

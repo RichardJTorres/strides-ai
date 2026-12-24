@@ -377,37 +377,6 @@ def test_empty_list_streams_are_not_cached(tmp_db):
     assert db.get_activity_streams(801) is None
 
 
-def test_hevy_null_status_does_not_break_offline_reanalyze(tmp_db, monkeypatch):
-    act = _insert_run(802, "2026-10-16")
-    streams = _make_run_streams(duration_s=400, speed_m_s=4.0, hr=150)
-    assert analysis._process_streams(act, streams, max_hr=190) == "done"
-
-    # Insert a HEVY workout with NULL analysis_status
-    db.upsert_hevy_workout(
-        {
-            "id": -9999,
-            "name": "Strength",
-            "date": "2026-10-16",
-            "moving_time_s": 2400,
-            "elapsed_time_s": 2400,
-            "external_id": "hevy-1",
-            "exercises_json": "[]",
-            "total_volume_kg": 1000.0,
-            "total_sets": 10,
-            "raw_json": "{}",
-        }
-    )
-
-    def fail(*args, **kwargs):
-        raise AssertionError("Offline reanalyze must ignore HEVY rows and never call Strava")
-
-    monkeypatch.setattr("strides_ai.sources.strava.get_access_token", fail)
-    monkeypatch.setattr(analysis, "fetch_activity_streams", fail)
-
-    result = strava_source.reanalyze(restart=True)
-    assert result == {"queued": 1, "analyzed": 1, "remaining": 0, "rate_limited": False}
-
-
 def test_on_demand_fetch_404_marks_skipped(tmp_db, monkeypatch):
     _insert_run(803, "2026-10-17")
     monkeypatch.setattr(strava_source, "fetch_and_cache_streams", lambda _id: {})

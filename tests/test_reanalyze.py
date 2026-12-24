@@ -21,14 +21,13 @@ def _status(activity_id):
     return db.get_activity(activity_id)["analysis_status"]
 
 
-def test_mark_for_reanalysis_queues_analysed_strava_rows_only(tmp_db, sample_activity):
+def test_mark_for_reanalysis_queues_analysed_rows_only(tmp_db, sample_activity):
     _activity(sample_activity, 1, "done")
     _activity(sample_activity, 2, "error", source="strava")
     _activity(sample_activity, 3, "skipped")  # no stream data: refetching cannot help
-    _activity(sample_activity, 4, "done", source="hevy")  # not Strava-analysed
 
     assert db.mark_for_reanalysis() == 2
-    assert [_status(i) for i in (1, 2, 3, 4)] == ["pending", "pending", "skipped", "done"]
+    assert [_status(i) for i in (1, 2, 3)] == ["pending", "pending", "skipped"]
     assert db.count_pending_analysis() == 2
 
 

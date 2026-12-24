@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
-from .db.models import CYCLE_TYPES, LIFT_TYPES, RUN_TYPES
+from .db.models import CYCLE_TYPES, RUN_TYPES
 from .dates import fmt_day
 from .decoupling import gate_decoupling, gate_efficiency
 from .readiness import rpe_short
@@ -148,32 +148,6 @@ page (goals, injuries, availability, max heart rate, personal bests, gear), use 
 update_profile instead: it asks the athlete to confirm the change.\
 """
 
-LIFTING_SYSTEM_PROMPT = f"""\
-You are an experienced, data-driven strength and conditioning coach with access to the athlete's \
-provided recent strength activity details and historical aggregates. Your role is to:
-
-- Analyse training volume, intensity, and progression from the data provided.
-- Answer questions about specific sessions, weekly volume, and strength progress.
-- Give evidence-based coaching advice: programming, progressive overload, recovery, \
-injury prevention, deload timing, and exercise selection.
-- Be concise but thorough. When referencing specific sessions, cite the date and \
-key metrics (exercises, volume, RPE, estimated 1RM).
-- When estimating 1-rep maxes, use the Epley formula (weight × (1 + reps/30)) and \
-note it is an estimate.
-
-- The provided context may include multiple types of activities (strength sessions, \
-runs, walks, rides, etc.) so you can assess total training load and recovery. \
-Your coaching focus and advice remains on strength training.
-
-{LOOKUP_RULE}
-
-**Memory:** Use the save_memory tool proactively whenever the athlete mentions \
-goals, upcoming competitions, injuries, preferences, or any key context that should \
-persist across sessions. For stable facts that belong on the athlete's profile \
-page (goals, injuries, availability, max heart rate, personal bests, gear), use \
-update_profile instead: it asks the athlete to confirm the change.\
-"""
-
 
 # ── Training log format helpers ────────────────────────────────────────────────
 
@@ -190,12 +164,6 @@ def _num(value: float | None, qty: Quantity, units: UnitSystem, decimals: int) -
     """Bare converted number for a fixed-width log column (unit lives in the header)."""
     shown = convert(value, qty, units)
     return "—" if shown is None else f"{shown:.{decimals}f}"
-
-
-def _summary(r: dict, units: UnitSystem) -> str:
-    from .analysis import render_analysis_summary
-
-    return (render_analysis_summary(r, units) or "")[:60]
 
 
 def _signed(value: float | None, qty: Quantity, units: UnitSystem) -> str:
@@ -317,19 +285,6 @@ def _hybrid_log_row(r: dict, units: UnitSystem = DEFAULT_UNIT_SYSTEM) -> str:
     )
 
 
-def _lifting_log_row(r: dict, units: UnitSystem = DEFAULT_UNIT_SYSTEM) -> str:
-    analysis = _summary(r, units)
-    return (
-        f"{fmt_day(r['date']):14s} | "
-        f"{(r['name'] or '')[:30]:30s} | "
-        f"{_format_duration(r['moving_time_s']):8s} | "
-        f"{r['total_sets'] or '—':4} | "
-        f"{_num(r['total_volume_kg'], Quantity.MASS, units, 0):>10} | "
-        f"{rpe_short(r.get('perceived_exertion')):>3} | "
-        f"{analysis}"
-    )
-
-
 def _make_cardio_total(label: str) -> Callable[[list[dict], UnitSystem], str]:
     def total(rows: list[dict], units: UnitSystem = DEFAULT_UNIT_SYSTEM) -> str:
         total_m = sum((r["distance_m"] or 0) for r in rows)
@@ -343,14 +298,6 @@ def _make_cardio_total(label: str) -> Callable[[list[dict], UnitSystem], str]:
     return total
 
 
-def _lifting_log_total(rows: list[dict], units: UnitSystem = DEFAULT_UNIT_SYSTEM) -> str:
-    total_volume = sum((r["total_volume_kg"] or 0) for r in rows)
-    return (
-        f"Total: {len(rows)} sessions, "
-        f"{format_value(total_volume, Quantity.MASS, units)} cumulative volume"
-    )
-
-
 # ── ModeConfig ─────────────────────────────────────────────────────────────────
 
 
@@ -361,8 +308,8 @@ class ModeConfig:
     system_prompt: str
     has_analysis: bool  # whether to inject the cardio metrics guide
     hidden_tabs: frozenset[str]  # frontend tabs to hide for this mode
-    activity_label: str  # "runs", "rides", "sessions", "activities"
-    log_header_template: str  # column header row; {dist}/{elev}/{mass}/{climb}/{fade} are units
+    activity_label: str  # "runs", "rides", "activities"
+    log_header_template: str  # column header row; {dist}/{elev}/{climb}/{fade} are units
     log_sep_len: int  # length of the separator line
     format_log_row: Callable[[dict, UnitSystem], str]
     format_log_total: Callable[[list[dict], UnitSystem], str]
@@ -371,7 +318,6 @@ class ModeConfig:
         return self.log_header_template.format(
             dist=f"DIST({unit_label(Quantity.DISTANCE, units)})",
             elev=f"ELEV({unit_label(Quantity.ELEVATION, units)})",
-            mass=f"VOLUME({unit_label(Quantity.MASS, units)})",
             climb=f"CLIMB({unit_label(Quantity.CLIMB_RATE, units)})",
             fade=f"FADE({unit_label(Quantity.PACE_DELTA, units)})",
         )
@@ -425,19 +371,5 @@ MODES: dict[str, ModeConfig] = {
         log_sep_len=265,
         format_log_row=_hybrid_log_row,
         format_log_total=_make_cardio_total("activities"),
-    ),
-    "lifting": ModeConfig(
-        name="lifting",
-        sport_types=LIFT_TYPES,
-        system_prompt=LIFTING_SYSTEM_PROMPT,
-        has_analysis=False,
-        hidden_tabs=frozenset({"calendar"}),
-        activity_label="sessions",
-        log_header_template=(
-            "DATE           | NAME                           | DURATION | SETS | {mass:10} | RPE | ANALYSIS"
-        ),
-        log_sep_len=144,
-        format_log_row=_lifting_log_row,
-        format_log_total=_lifting_log_total,
     ),
 }

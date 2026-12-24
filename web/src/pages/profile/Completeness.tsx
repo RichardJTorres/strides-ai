@@ -7,7 +7,7 @@ export default function Completeness({
 }: { data: ProfileResponse["completeness"]; theme: ThemeConfig }) {
   const target = (path: string) => {
     const head = path.split(".")[0];
-    if (["running", "cycling", "lifting"].includes(head)) return `profile-${head}`;
+    if (["running", "cycling"].includes(head)) return `profile-${head}`;
     if (path.startsWith("availability") || path === "goals") return "profile-goals";
     if (path === "injuries_and_health") return "profile-health";
     return "profile-you";

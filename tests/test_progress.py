@@ -42,22 +42,13 @@ def steady_rows(km: float = 10.0, sport: str = "Run") -> list[dict]:
     return rows
 
 
-def lift_row(i: int, d: date, sets: list[tuple[float, int]], volume: float | None = 1000.0):
-    exercises = [
-        {
-            "title": "Bench Press",
-            "primary_muscle_group": "chest",
-            "sets": [{"type": "normal", "weight_kg": w, "reps": r} for w, r in sets],
-        }
-    ]
+def strength_row(i: int, d: date):
     return {
         "id": i,
-        "source": "hevy",
+        "source": "strava",
         "sport_type": "WeightTraining",
         "date": d.isoformat(),
         "distance_m": None,
-        "total_volume_kg": volume,
-        "exercises_json": json.dumps(exercises),
     }
 
 
@@ -276,22 +267,6 @@ def test_imperial_formatting():
     assert recs["run.most_climb"].formatted == "1000 ft"
 
 
-def test_lifting_records():
-    rows = [lift_row(i, TODAY - timedelta(days=40 - i), [(100, 5)]) for i in range(1, 6)] + [
-        lift_row(20, TODAY - timedelta(days=5), [(110, 5), (60, 20)], volume=2400),
-        lift_row(21, TODAY - timedelta(days=3), [(110, 5)]),  # ties the best: not a new record
-    ]
-    recs = records(rows)
-    bench = recs["lift.e1rm:Bench Press"]
-    assert (bench.sport, bench.activity_id, bench.is_new) == ("lift", 20, True)
-    assert bench.value == pytest.approx(128.3)  # Epley 110 x 5; the 20-rep set is ignored
-    assert bench.formatted == "128.3 kg"
-    assert bench.previous.value == pytest.approx(116.7)
-    assert recs["lift.session_volume"].activity_id == 20
-    assert records(rows, UnitSystem.IMPERIAL)["lift.e1rm:Bench Press"].formatted == "282.9 lb"
-    assert records(rows[:5]) == {}
-
-
 # ── end to end ──
 
 
@@ -299,13 +274,13 @@ def test_build_progress_end_to_end():
     plan = [
         plan_row(MON - timedelta(days=7), "Easy Run"),  # last Monday, done
         plan_row(MON, "Long Run", km=20),  # this Monday, done
-        plan_row(MON + timedelta(days=1), "Rest", km=None),  # Tuesday: a lift only
+        plan_row(MON + timedelta(days=1), "Rest", km=None),  # Tuesday: strength session only
         plan_row(MON + timedelta(days=4), "Tempo Run"),  # Friday, upcoming
     ]
     acts = [
         run_row(1, MON - timedelta(days=7)),
         run_row(2, MON, km=20),
-        lift_row(3, MON + timedelta(days=1), [(100, 5)]),
+        strength_row(3, MON + timedelta(days=1)),
     ]
     result = build_progress(plan, acts, TODAY, UnitSystem.IMPERIAL)
     assert (result.as_of, result.week_start, result.unit_system) == (

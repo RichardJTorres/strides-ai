@@ -35,8 +35,6 @@ const MODE_DESCRIPTIONS: Record<Mode, string> = {
   running: "Running activities only. Coaching focused on pace, cadence, and running load.",
   cycling: "Cycling activities only. Coaching focused on speed, power, and ride load.",
   hybrid: "All activities. Cross-training coaching across running and cycling.",
-  lifting:
-    "Weightlifting sessions from HEVY. Coaching focused on volume, strength, and progressive overload.",
 };
 
 // Colours come from the shared theme, so a mode looks the same here as everywhere else.
@@ -78,10 +76,6 @@ const PRESET_VOICE_VALUES = new Set(VOICE_OPTIONS.map((o) => o.value).filter((v)
 export default function Settings({ mode, setMode, theme, onProviderChanged }: Props) {
   const [syncState, setSyncState] = useState<SyncState>("idle");
   const [syncCount, setSyncCount] = useState<number | null>(null);
-  const [hevySyncState, setHevySyncState] = useState<SyncState>("idle");
-  const [hevySyncCount, setHevySyncCount] = useState<number | null>(null);
-  const [templatesSyncState, setTemplatesSyncState] = useState<SyncState>("idle");
-  const [templatesSynced, setTemplatesSynced] = useState<number | null>(null);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [switchingProvider, setSwitchingProvider] = useState(false);
   const [providerModels, setProviderModels] = useState<Record<string, ProviderModel[]>>({});
@@ -133,15 +127,14 @@ export default function Settings({ mode, setMode, theme, onProviderChanged }: Pr
 
   // The coach voice is part of the shared profile, so it is the same in every mode.
   useEffect(() => {
-    const modes: Mode[] = ["running", "cycling", "hybrid", "lifting"];
     fetch("/api/profile")
       .then((r) => r.json())
       .then(({ fields }) => {
         const voice = (fields?.coach_voice as string) ?? "";
-        setVoiceByMode(Object.fromEntries(modes.map((m) => [m, voice])));
+        setVoiceByMode(Object.fromEntries(MODES.map((m) => [m, voice])));
         if (voice && !PRESET_VOICE_VALUES.has(voice)) {
-          setCustomText(Object.fromEntries(modes.map((m) => [m, voice])));
-          setCustomSelected(Object.fromEntries(modes.map((m) => [m, true])));
+          setCustomText(Object.fromEntries(MODES.map((m) => [m, voice])));
+          setCustomSelected(Object.fromEntries(MODES.map((m) => [m, true])));
         }
       })
       .catch(() => {});
@@ -169,8 +162,7 @@ export default function Settings({ mode, setMode, theme, onProviderChanged }: Pr
 
   async function handleVoiceChange(_targetMode: Mode, voice: string) {
     setVoiceSaving(true);
-    const modes: Mode[] = ["running", "cycling", "hybrid", "lifting"];
-    setVoiceByMode(Object.fromEntries(modes.map((m) => [m, voice])));
+    setVoiceByMode(Object.fromEntries(MODES.map((m) => [m, voice])));
     try {
       // Only the voice is sent; the server merges it so other profile fields are untouched.
       await fetch("/api/profile/shared", {
@@ -222,34 +214,6 @@ export default function Settings({ mode, setMode, theme, onProviderChanged }: Pr
       );
     } finally {
       setChangingModel(false);
-    }
-  }
-
-  async function handleHevySync(full: boolean) {
-    setHevySyncState("syncing");
-    setHevySyncCount(null);
-    try {
-      const res = await fetch(`/api/hevy/sync${full ? "?full=true" : ""}`, { method: "POST" });
-      if (!res.ok) throw new Error();
-      const { new_workouts } = await res.json();
-      setHevySyncCount(new_workouts);
-      setHevySyncState("done");
-    } catch {
-      setHevySyncState("error");
-    }
-  }
-
-  async function handleTemplatesSync() {
-    setTemplatesSyncState("syncing");
-    setTemplatesSynced(null);
-    try {
-      const res = await fetch("/api/hevy/templates/sync", { method: "POST" });
-      if (!res.ok) throw new Error();
-      const { templates_synced } = await res.json();
-      setTemplatesSynced(templates_synced);
-      setTemplatesSyncState("done");
-    } catch {
-      setTemplatesSyncState("error");
     }
   }
 
@@ -437,9 +401,9 @@ export default function Settings({ mode, setMode, theme, onProviderChanged }: Pr
                     value={selectValue}
                     onChange={(e) => {
                       if (e.target.value === "custom") {
-                        setCustomSelected(Object.fromEntries((["running", "cycling", "hybrid", "lifting"] as Mode[]).map((m) => [m, true])));
+                        setCustomSelected(Object.fromEntries(MODES.map((m) => [m, true])));
                       } else {
-                        setCustomSelected(Object.fromEntries((["running", "cycling", "hybrid", "lifting"] as Mode[]).map((m) => [m, false])));
+                        setCustomSelected(Object.fromEntries(MODES.map((m) => [m, false])));
                         handleVoiceChange(card.id, e.target.value);
                       }
                     }}
@@ -456,7 +420,7 @@ export default function Settings({ mode, setMode, theme, onProviderChanged }: Pr
                     <textarea
                       value={customText[card.id] ?? ""}
                       onChange={(e) =>
-                        setCustomText(Object.fromEntries((["running", "cycling", "hybrid", "lifting"] as Mode[]).map((m) => [m, e.target.value])))
+                        setCustomText(Object.fromEntries(MODES.map((m) => [m, e.target.value])))
                       }
                       onBlur={() => handleVoiceChange(card.id, customText[card.id] ?? "")}
                       disabled={voiceSaving}
@@ -583,69 +547,6 @@ export default function Settings({ mode, setMode, theme, onProviderChanged }: Pr
               {reanalyzeState === "error" && (
                 <span className="text-xs text-red-400">Reanalysis failed. Check your Strava credentials.</span>
               )}
-            </div>
-          </section>
-
-          <section>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1">
-              HEVY Sync
-            </h3>
-            <p className="text-xs text-gray-600 mb-3">
-              Fetches your weightlifting sessions from HEVY. Requires a{" "}
-              <span className="text-gray-400">Hevy Pro</span> subscription and{" "}
-              <code className="text-gray-500">HEVY_API_KEY</code> in{" "}
-              <code className="text-gray-500">.env</code> (get your key at{" "}
-              <span className="text-gray-400">hevy.com/settings?developer</span>).
-            </p>
-            <div className="flex items-center gap-3">
-              <Button onClick={() => handleHevySync(false)} loading={hevySyncState === "syncing"}>
-                {hevySyncState === "syncing" ? "Syncing…" : "Sync New"}
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => handleHevySync(true)}
-                disabled={hevySyncState === "syncing"}
-              >
-                Full Sync
-              </Button>
-              {hevySyncState === "done" && (
-                <span className="text-xs text-gray-400">
-                  {hevySyncCount === 0
-                    ? "Already up to date."
-                    : `${hevySyncCount} new session${hevySyncCount === 1 ? "" : "s"} synced.`}
-                </span>
-              )}
-              {hevySyncState === "error" && (
-                <span className="text-xs text-red-400">Sync failed. Check your HEVY_API_KEY.</span>
-              )}
-            </div>
-            <div className="mt-4 pt-4 border-t border-gray-800">
-              <p className="text-xs text-gray-600 mb-2">
-                Refresh the cached exercise-template catalogue (used by the Working Sets by Muscle
-                Group chart). Re-run if you add custom exercises in HEVY or notice "Unknown" muscle
-                groups.
-              </p>
-              <div className="flex items-center gap-3">
-                <Button
-                  variant="secondary"
-                  onClick={handleTemplatesSync}
-                  loading={templatesSyncState === "syncing"}
-                >
-                  {templatesSyncState === "syncing" ? "Refreshing…" : "Refresh Templates"}
-                </Button>
-                {templatesSyncState === "done" && (
-                  <span className="text-xs text-gray-400">
-                    {templatesSynced === 0
-                      ? "No templates returned."
-                      : `${templatesSynced} template${templatesSynced === 1 ? "" : "s"} cached.`}
-                  </span>
-                )}
-                {templatesSyncState === "error" && (
-                  <span className="text-xs text-red-400">
-                    Refresh failed. Check your HEVY_API_KEY.
-                  </span>
-                )}
-              </div>
             </div>
           </section>
 

@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlmodel import Session
 
-from ...activity_types import LIFT_TYPES, RUN_TYPES
+from ...activity_types import RUN_TYPES
 from ...analysis import RateLimitError, render_analysis_summary
 from ...config import VALID_MODES
 from ...db import activities as crud
@@ -60,26 +60,23 @@ def get_activity_streams(
     no_streams = False
 
     if streams is None and fetch:
-        if activity.source == "hevy" or activity.sport_type in LIFT_TYPES:
-            no_streams = True
+        try:
+            fetched = strava_source.fetch_and_cache_streams(activity_id)
+        except RateLimitError:
+            raise HTTPException(
+                status_code=429, detail="Strava rate limit reached — try again shortly"
+            )
+        except (ConfigurationError, AuthError) as exc:
+            raise HTTPException(status_code=503, detail=str(exc))
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Failed to fetch streams: {exc}")
+        if fetched:
+            streams = fetched
+            cached = True
         else:
-            try:
-                fetched = strava_source.fetch_and_cache_streams(activity_id)
-            except RateLimitError:
-                raise HTTPException(
-                    status_code=429, detail="Strava rate limit reached — try again shortly"
-                )
-            except (ConfigurationError, AuthError) as exc:
-                raise HTTPException(status_code=503, detail=str(exc))
-            except Exception as exc:
-                raise HTTPException(status_code=502, detail=f"Failed to fetch streams: {exc}")
-            if fetched:
-                streams = fetched
-                cached = True
-            else:
-                no_streams = True
-                if activity.analysis_status != "skipped":
-                    crud.update_analysis(session, activity_id, {"analysis_status": "skipped"})
+            no_streams = True
+            if activity.analysis_status != "skipped":
+                crud.update_analysis(session, activity_id, {"analysis_status": "skipped"})
 
     if not streams:
         return {

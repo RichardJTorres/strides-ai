@@ -16,7 +16,6 @@ from .models import (
     ChatTurn,
     Conversation,
     DailyReadiness,
-    ExerciseTemplate,
     Memory,
     Profile,
     Setting,
@@ -26,13 +25,11 @@ from .models import (
     RaceDetail,
     WorkoutDetail,
     CYCLE_TYPES,
-    LIFT_TYPES,
     RUN_TYPES,
 )
 from . import activities as _act
 from . import calendar as _cal
 from . import conversations as _conv
-from . import exercise_templates as _tmpl
 from . import memories as _mem
 from . import profiles as _prof
 from . import readiness as _readiness
@@ -58,7 +55,6 @@ __all__ = [
     "ChatTurn",
     "Conversation",
     "DailyReadiness",
-    "ExerciseTemplate",
     "Memory",
     "Profile",
     "Setting",
@@ -68,14 +64,11 @@ __all__ = [
     "RaceDetail",
     "WorkoutDetail",
     "CYCLE_TYPES",
-    "LIFT_TYPES",
     "RUN_TYPES",
     # convenience wrappers (see below)
     "get_latest_activity_date",
-    "get_latest_hevy_date",
     "get_stored_ids",
     "upsert_activity",
-    "upsert_hevy_workout",
     "upsert_canonical_activity",
     "get_all_activities",
     "get_activities_for_mode",
@@ -104,9 +97,6 @@ __all__ = [
     "get_training_plan",
     "apply_calendar_changes",
     "get_upcoming_planned_workouts",
-    "upsert_exercise_template",
-    "get_exercise_template_muscle_map",
-    "get_exercise_template_count",
     "get_readiness",
     "get_readiness_range",
     "upsert_readiness",
@@ -133,27 +123,6 @@ def get_latest_activity_date() -> str | None:
         return _act.get_latest_activity_date(s)
 
 
-def get_latest_hevy_date() -> str | None:
-    """Return the date of the most recent HEVY workout in the DB, or None."""
-    with _session() as s:
-        from .models import Activity
-        import sqlalchemy as sa
-        from sqlmodel import select
-
-        result = s.execute(
-            select(sa.func.max(Activity.date)).where(
-                sa.or_(
-                    Activity.source == "hevy",
-                    sa.and_(
-                        Activity.source.is_(None),
-                        Activity.external_id.is_not(None),
-                    ),
-                )
-            )
-        ).scalar()
-        return result
-
-
 def get_stored_ids() -> set[int]:
     with _session() as s:
         return _act.get_stored_ids(s)
@@ -162,11 +131,6 @@ def get_stored_ids() -> set[int]:
 def upsert_activity(activity: dict) -> None:
     with _session() as s:
         _act.upsert(s, activity)
-
-
-def upsert_hevy_workout(activity: dict) -> None:
-    with _session() as s:
-        _act.upsert_hevy(s, activity)
 
 
 def upsert_canonical_activity(activity) -> None:
@@ -343,25 +307,6 @@ def apply_calendar_changes(
 def get_upcoming_planned_workouts(days: int = 14) -> list[dict]:
     with _session() as s:
         return _cal.get_upcoming_workouts(s, days)
-
-
-# ── Exercise templates ────────────────────────────────────────────────────────
-
-
-def upsert_exercise_template(template: dict) -> None:
-    with _session() as s:
-        _tmpl.upsert(s, template)
-        s.commit()
-
-
-def get_exercise_template_muscle_map() -> dict[str, str]:
-    with _session() as s:
-        return _tmpl.get_muscle_map(s)
-
-
-def get_exercise_template_count() -> int:
-    with _session() as s:
-        return _tmpl.count(s)
 
 
 # ── Daily readiness ───────────────────────────────────────────────────────────

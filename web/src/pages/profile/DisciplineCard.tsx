@@ -20,7 +20,7 @@ interface Props extends CardContext {
   onSaved: (section: Discipline, keys: string[], values: Doc) => void;
 }
 
-/** One card for a discipline (running / cycling / lifting), driven by DISCIPLINE_SPECS. */
+/** One card for a discipline (running / cycling), driven by DISCIPLINE_SPECS. */
 export default function DisciplineCard({
   discipline, fields, saved, updated, theme, focusClass, setPath, onSaved,
 }: Props) {

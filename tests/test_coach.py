@@ -266,16 +266,6 @@ def test_progress_section_reports_streak(tmp_db):
     assert "Plan streak: 1 week(s) (best 1)" in result
 
 
-def test_lifting_coach_gets_no_cardio_streak(tmp_db):
-    from strides_ai.analytics.aggregation import monday_of
-
-    last_week = monday_of(date.today()) - timedelta(days=5)
-    save_planned_workout(last_week.isoformat(), "Easy Run", None, 5.0, None, 30, "easy")
-    rows = [_make_row(id=1, date=last_week.isoformat(), distance_m=6000)]
-    assert "Plan streak" in build_system("", [], mode="running", activities=rows)
-    assert "Streak and Records" not in build_system("", [], mode="lifting", activities=rows)
-
-
 def test_voice_and_training_state_are_required_so_a_long_section_cannot_remove_them(tmp_db):
     prompt = build_system("", [], coach_voice="technical")
     required = {p.key for p in prompt.required}
@@ -393,7 +383,7 @@ def test_build_initial_history_excludes_activity_seed():
     assert build_initial_history(rows, []) == []
     assert build_initial_history([], []) == []
     prior = [{"role": "user", "content": "question"}, {"role": "assistant", "content": "reply"}]
-    for mode in ("running", "cycling", "hybrid", "lifting"):
+    for mode in ("running", "cycling", "hybrid"):
         assert build_initial_history(rows, prior, mode=mode) == prior
 
 

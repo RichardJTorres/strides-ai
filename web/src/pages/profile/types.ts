@@ -3,7 +3,7 @@ import type { ThemeConfig } from "../../App";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Doc = Record<string, any>;
 
-export type SectionName = "shared" | "running" | "cycling" | "lifting";
+export type SectionName = "shared" | "running" | "cycling";
 export type Discipline = Exclude<SectionName, "shared">;
 
 export interface Race {
@@ -32,7 +32,6 @@ export interface CardContext {
 export const DISCIPLINE_MODES: Record<Discipline, string> = {
   running: "Running · Hybrid",
   cycling: "Cycling · Hybrid",
-  lifting: "Lifting",
 };
 
 export interface DisciplineSpec {
@@ -107,33 +106,5 @@ export const DISCIPLINE_SPECS: Record<Discipline, DisciplineSpec> = {
     gearLabel: "Bikes, power meter, other kit",
     gearPlaceholder: () => "e.g. Canyon Endurace, Garmin Edge 840, Quarq power meter…",
     backgroundPlaceholder: "How you got into cycling, race experience, riding style…",
-  },
-  lifting: {
-    title: "Lifting",
-    sinceLabel: "Lifting since",
-    sincePlaceholder: "e.g. 2019",
-    volumeLabel: "Sessions per week",
-    volumePlaceholder: () => "e.g. 4",
-    focusLabel: "Training style",
-    focusOptions: [
-      ["general_strength", "General Strength"],
-      ["powerlifting", "Powerlifting"],
-      ["bodybuilding", "Bodybuilding / Hypertrophy"],
-      ["olympic", "Olympic Weightlifting"],
-      ["crossfit", "CrossFit / Functional Fitness"],
-      ["calisthenics", "Calisthenics / Bodyweight"],
-      ["athletic", "Athletic Performance"],
-      ["beginner", "Beginner / Getting Started"],
-    ],
-    bests: [
-      { key: "squat_1rm", label: "Squat 1RM", placeholder: "e.g. 140 kg" },
-      { key: "deadlift_1rm", label: "Deadlift 1RM", placeholder: "e.g. 180 kg" },
-      { key: "bench_press_1rm", label: "Bench press 1RM", placeholder: "e.g. 100 kg" },
-      { key: "overhead_press_1rm", label: "Overhead press 1RM", placeholder: "e.g. 65 kg" },
-      { key: "other", label: "Other", placeholder: "e.g. 20 strict pull-ups" },
-    ],
-    gearLabel: "Equipment",
-    gearPlaceholder: () => "e.g. Home gym with rack, barbell, dumbbells up to 40 kg…",
-    backgroundPlaceholder: "How you got into lifting, programs you've run, gym setup…",
   },
 };

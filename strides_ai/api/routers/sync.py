@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Request
 
 from ... import db
-from ...sources import configured_sources, hevy_source, strava_source
+from ...sources import configured_sources, strava_source
 from ...sources.base import AuthError, ConfigurationError
 from ..deps import init_backend
 
@@ -60,26 +60,3 @@ def strava_reanalyze(request: Request, restart: bool = False):
     if result["analyzed"] > 0:
         init_backend(request.app)
     return result
-
-
-@router.post("/hevy/sync")
-def hevy_sync(request: Request, full: bool = False):
-    if not hevy_source.is_configured():
-        raise HTTPException(status_code=503, detail="HEVY is not configured")
-    new_count = hevy_source.sync(full=full)
-    if new_count > 0:
-        init_backend(request.app)
-    _mark_synced()
-    return {"new_workouts": new_count}
-
-
-@router.post("/hevy/templates/sync")
-def hevy_templates_sync():
-    """Refresh the cached HEVY exercise-template catalogue (titles + muscle groups)."""
-    if not hevy_source.is_configured():
-        raise HTTPException(status_code=503, detail="HEVY is not configured")
-    try:
-        synced = hevy_source.sync_templates()
-    except ConfigurationError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
-    return {"templates_synced": synced, "templates_total": db.get_exercise_template_count()}
