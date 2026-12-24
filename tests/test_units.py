@@ -96,13 +96,13 @@ def test_default_is_metric():
 
 
 def test_activity_measurements_resolve_both_systems():
-    a = Activity(id=1, distance_m=10000, avg_pace_s_per_km=300, total_volume_kg=100)
+    a = Activity(id=1, distance_m=10000, avg_pace_s_per_km=300, elevation_gain_m=100)
     assert a.measurement("distance_m", M).formatted == "10.00 km"
     imperial = a.measurements(I)
     assert imperial["distance_m"].formatted == "6.21 mi"
     assert imperial["distance_m"].unit == "mi"
     assert imperial["avg_pace_s_per_km"].formatted == "8:02/mi"
-    assert imperial["total_volume_kg"].value == pytest.approx(220.462)
+    assert imperial["elevation_gain_m"].value == pytest.approx(328.084)
 
 
 def test_measurements_skip_missing_fields():

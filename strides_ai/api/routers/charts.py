@@ -8,11 +8,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session
 
 from ...analytics.composition import get_chart_datasets
-from ...charts_lifting import get_chart_data as get_lifting_chart_data
 from ...config import VALID_MODES
 from ...db import activities as crud
 from ...db import calendar as calendar_crud
-from ...db import exercise_templates as tmpl_crud
 from ...db import settings as settings_crud
 from ...db.engine import get_session
 from ...insights import (
@@ -44,10 +42,6 @@ def charts(
     if mode not in VALID_MODES:
         mode = "running"
     rows = [r.model_dump() for r in crud.get_for_mode(session, mode)]
-    if mode == "lifting":
-        # Unchanged — the typed analytics envelope below is cardio-only.
-        muscle_map = tmpl_crud.get_muscle_map(session)
-        return get_lifting_chart_data(rows, template_muscle_map=muscle_map)
     # Forward-looking context for the load chart: projected ATL/CTL from the calendar, the
     # shared thresholds, and the days the athlete has ruled out.
     state = build_training_state(
@@ -77,8 +71,8 @@ def _insights_key(mode: str, units: UnitSystem) -> str:
 
 
 def _insights_inputs(session: Session, mode: str, units: UnitSystem):
-    if mode not in VALID_MODES or mode == "lifting":
-        raise HTTPException(status_code=400, detail="Insights are available for cardio modes only")
+    if mode not in VALID_MODES:
+        raise HTTPException(status_code=400, detail="Unsupported mode for insights")
     today = date.today()
     rows = [r.model_dump() for r in crud.get_for_mode(session, mode)]
     plan_rows = calendar_crud.get_plan_rows(session)

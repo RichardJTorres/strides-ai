@@ -7,7 +7,7 @@ the full detail for exactly one activity, including Deep Dive and notes,
 sent only for the turn it's attached to.
 """
 
-from .db.models import LIFT_TYPES, RUN_TYPES, Activity
+from .db.models import RUN_TYPES, Activity
 from .decoupling import EFFICIENCY_NA_LABELS, gate_decoupling, gate_efficiency, na_text
 from .readiness import render_day_readiness
 from .units import DEFAULT_UNIT_SYSTEM, UnitSystem, format_speed_from_pace
@@ -50,19 +50,6 @@ def _cardio_stats_line(activity: dict, units: UnitSystem) -> str:
     elevation = _measured(activity, "elevation_gain_m", units)
     if elevation:
         parts.append(f"Elevation gain: {elevation}")
-    return " | ".join(parts) if parts else "No stats recorded."
-
-
-def _lifting_stats_line(activity: dict, units: UnitSystem) -> str:
-    parts = []
-    duration = _format_duration(activity.get("moving_time_s"))
-    if duration:
-        parts.append(f"Duration: {duration}")
-    if activity.get("total_sets") is not None:
-        parts.append(f"Sets: {activity['total_sets']}")
-    volume = _measured(activity, "total_volume_kg", units)
-    if volume:
-        parts.append(f"Volume: {volume}")
     return " | ".join(parts) if parts else "No stats recorded."
 
 
@@ -114,15 +101,12 @@ def build_activity_card(
     name = activity.get("name") or "Untitled"
     date = activity.get("date") or "unknown date"
     sport = activity.get("sport_type") or ""
-    is_lift = sport in LIFT_TYPES or (not sport and activity.get("exercises_json"))
 
     lines = [f"## Attached Activity: {name} ({date})"]
     if sport:
         lines.append(f"Sport: {sport}")
 
-    lines.append(
-        _lifting_stats_line(activity, units) if is_lift else _cardio_stats_line(activity, units)
-    )
+    lines.append(_cardio_stats_line(activity, units))
 
     from .analysis import render_analysis_summary
 

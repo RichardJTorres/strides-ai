@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .. import db
-from ..config import UPLOADS_DIR, WEB_DIST_DIR, get_settings
+from ..config import UPLOADS_DIR, VALID_MODES, WEB_DIST_DIR, get_settings
 from ..modes import MODES
 from .conversations import recover_interrupted_turns
 from .deps import init_backend
@@ -38,6 +38,8 @@ from .routers import (
 async def lifespan(app: FastAPI):
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
     saved_mode = db.get_setting("mode", "running")
+    if saved_mode not in VALID_MODES:
+        saved_mode = "running"
     saved_provider = db.get_setting("provider", get_settings().provider)
     init_backend(app, mode=saved_mode, provider=saved_provider)
     recover_interrupted_turns()

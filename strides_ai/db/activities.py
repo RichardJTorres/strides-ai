@@ -7,7 +7,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import Session, select
 
-from .models import Activity, RUN_TYPES, CYCLE_TYPES, LIFT_TYPES
+from .models import Activity, RUN_TYPES, CYCLE_TYPES
 from ..modes import MODES
 
 
@@ -77,43 +77,9 @@ def upsert(session: Session, activity: dict[str, Any]) -> None:
     session.commit()
 
 
-def upsert_hevy(session: Session, activity: dict[str, Any]) -> None:
-    """Insert or replace an activity row derived from a HEVY workout."""
-    values = {
-        "id": activity["id"],
-        "source": "hevy",
-        "name": activity.get("name"),
-        "date": activity.get("date"),
-        "distance_m": None,
-        "moving_time_s": activity.get("moving_time_s"),
-        "elapsed_time_s": activity.get("elapsed_time_s"),
-        "elevation_gain_m": None,
-        "avg_pace_s_per_km": None,
-        "avg_hr": None,
-        "max_hr": None,
-        "avg_cadence": None,
-        "suffer_score": None,
-        "perceived_exertion": activity.get("perceived_exertion"),
-        "sport_type": "WeightTraining",
-        "raw_json": activity.get("raw_json"),
-        "external_id": activity.get("external_id"),
-        "exercises_json": activity.get("exercises_json"),
-        "total_volume_kg": activity.get("total_volume_kg"),
-        "total_sets": activity.get("total_sets"),
-    }
-
-    stmt = sqlite_insert(Activity).values(**values)
-    stmt = stmt.on_conflict_do_update(
-        index_elements=["id"],
-        set_=_upsert_update_set(stmt, values),
-    )
-    session.execute(stmt)
-    session.commit()
-
-
 def upsert_canonical(session: Session, activity) -> None:
-    """Insert or replace an activity row from a CardioActivity or StrengthActivity."""
-    from ..activity_types import CardioActivity, StrengthActivity
+    """Insert or replace an activity row from a CardioActivity."""
+    from ..activity_types import CardioActivity
 
     if isinstance(activity, CardioActivity):
         values: dict = {
@@ -132,22 +98,6 @@ def upsert_canonical(session: Session, activity) -> None:
             "avg_cadence": activity.avg_cadence,
             "suffer_score": activity.suffer_score,
             "perceived_exertion": activity.perceived_exertion,
-            "raw_json": activity.raw_json,
-        }
-    elif isinstance(activity, StrengthActivity):
-        values = {
-            "id": activity.id,
-            "source": activity.source,
-            "name": activity.name,
-            "date": activity.date,
-            "sport_type": activity.sport_type,
-            "moving_time_s": activity.moving_time_s,
-            "elapsed_time_s": activity.elapsed_time_s,
-            "perceived_exertion": activity.perceived_exertion,
-            "external_id": activity.external_id,
-            "exercises_json": activity.exercises_json,
-            "total_volume_kg": activity.total_volume_kg,
-            "total_sets": activity.total_sets,
             "raw_json": activity.raw_json,
         }
     else:
@@ -195,15 +145,14 @@ def update_analysis(session: Session, activity_id: int, metrics: dict) -> None:
 
 
 def get_pending_analysis(session: Session, limit: int = 10) -> list[Activity]:
-    """Return up to *limit* Strava activities where analysis_status is 'pending' or NULL."""
+    """Return up to *limit* activities where analysis_status is 'pending' or NULL."""
     stmt = (
         select(Activity)
         .where(
             sa.or_(
                 Activity.analysis_status == "pending",
                 Activity.analysis_status.is_(None),
-            ),
-            sa.or_(Activity.source.is_(None), Activity.source != "hevy"),
+            )
         )
         .order_by(Activity.date.desc())
         .limit(limit)
@@ -212,17 +161,14 @@ def get_pending_analysis(session: Session, limit: int = 10) -> list[Activity]:
 
 
 def mark_for_reanalysis(session: Session) -> int:
-    """Queue every analysed Strava activity for a fresh analysis; return how many were queued.
+    """Queue every analysed activity for a fresh analysis; return how many were queued.
 
     Used after an input the metrics depend on changes (max HR sets the HR zones). Activities
-    with no stream data ('skipped') and HEVY sessions are left alone.
+    with no stream data ('skipped') are left alone.
     """
     result = session.execute(
         sa.update(Activity)
-        .where(
-            Activity.analysis_status.in_(("done", "error")),
-            sa.or_(Activity.source.is_(None), Activity.source != "hevy"),
-        )
+        .where(Activity.analysis_status.in_(("done", "error")))
         .values(analysis_status="pending")
     )
     session.commit()
@@ -230,10 +176,9 @@ def mark_for_reanalysis(session: Session) -> int:
 
 
 def count_pending_analysis(session: Session) -> int:
-    """How many Strava activities are waiting for analysis (same rows as get_pending_analysis)."""
+    """How many activities are waiting for analysis (same rows as get_pending_analysis)."""
     stmt = select(sa.func.count()).where(
-        sa.or_(Activity.analysis_status == "pending", Activity.analysis_status.is_(None)),
-        sa.or_(Activity.source.is_(None), Activity.source != "hevy"),
+        sa.or_(Activity.analysis_status == "pending", Activity.analysis_status.is_(None))
     )
     return session.execute(stmt).scalar_one()
 

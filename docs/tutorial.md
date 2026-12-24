@@ -13,21 +13,19 @@ running, your activities are synced and your profile has at least a goal and you
 7. [Track progress: compliance, load, streaks and Insights](#7-track-progress)
 8. [Manage what the coach remembers](#8-manage-what-the-coach-remembers)
 9. [A weekly routine](#9-a-weekly-routine)
-10. [Lifting mode](#10-lifting-mode)
 
 ---
 
 ## 1. A tour of the app
 
 The sidebar has these tabs (on a phone, the bottom bar shows **Today**, **Coach**,
-**Activities**, **Calendar** — without Calendar in Lifting mode — and a **More** menu for the
-rest):
+**Activities**, **Calendar**, and a **More** menu for the rest):
 
 | Tab | What it's for |
 |---|---|
 | **Today** | Your landing dashboard: today's plan (with inline nutrition, route check and `.zwo` export), next race countdown, training load and streak, most recent activity (with inline RPE and notes), and coach prompt starters. |
 | **Coach** | Chat with your coach. Each mode has its own conversation. |
-| **Activities** | Your synced activities (titled **Sessions** in Lifting mode) with computed metrics, notes and Deep Dives. |
+| **Activities** | Your synced activities with computed metrics, notes and Deep Dives. |
 | **Analytics** | **Insights**, **Progress** (streak, records and monthly progression), **Training Load** and **Performance** charts. |
 | **Calendar** | Your plan: workouts, races, events, rest days, travel and other entries, compared with what you actually did. |
 | **Profile** | Your athlete profile, shared by every mode. |
@@ -120,7 +118,7 @@ Two buttons sit in the message box:
 ## 3. Look at an activity and discuss it
 
 Open **Activities**. By default it shows all synced activities across sports; toggle **Mode
-Only** (in Running, Cycling or Lifting mode) to filter to the current mode, or filter by name,
+Only** (in Running or Cycling mode) to filter to the current mode, or filter by name,
 type, date range (and minimum distance when **Mode Only** is active). Click a row to open its
 detail panel.
 
@@ -309,13 +307,13 @@ and link the activity under **Race result**.
   Weeks with nothing scored pause the streak rather than end it. More than two paused weeks in a
   row end it. The current week never counts until it's over.
 - **Analytics → Progress** shows your current and best streak, how this week is going, personal
-  records per sport (starting once a sport has 6 activities over 28 days), and — in cardio modes
-  — **Long-term progression**: month-by-month hours alongside your longest or biggest-climb
-  session over 2 or 5 years, with a table view and **Ask coach about this**.
+  records per sport (starting once a sport has 6 activities over 28 days), and **Long-term
+  progression**: month-by-month hours alongside your longest or biggest-climb session over 2 or 5
+  years, with a table view and **Ask coach about this**.
 
 ### Insights
 
-**Analytics → Insights** (Running, Cycling and Hybrid modes):
+**Analytics → Insights**:
 
 1. Click **Generate insights**. It takes 10–20 seconds.
 2. You get a status (*Building*, *Maintaining*, *Peaking*, *Overreaching*, *Recovering*,
@@ -372,20 +370,3 @@ A routine that gets the most out of the app:
    **Plan this with coach**.
 4. **Before each new block:** update your goals in **Profile**, check your races and blocked
    days, then generate the next block.
-
----
-
-## 10. Lifting mode
-
-With HEVY connected (see [Getting Started](getting-started.md#10-optional-connect-hevy-for-lifting)),
-switch **Settings → Mode** to **Lifting**:
-
-- **Activities** (titled **Sessions** in Lifting mode) lists HEVY workouts with volume, working
-  sets, average RPE, estimated 1RMs and muscle groups. **Run Deep Dive** analyses a session's
-  sets.
-- **Analytics** shows **Personal records** alongside lifting charts (**Weekly Training Volume**,
-  **Estimated 1RM Progression**, **Working Sets by Muscle Group**, **Weekly Sessions** and
-  **Session Intensity (RPE)**).
-- **Coach** talks about progressive overload, volume and programming, and has its own chat
-  history.
-- The **Calendar** tab is hidden in Lifting mode.

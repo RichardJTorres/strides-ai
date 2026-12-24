@@ -15,9 +15,6 @@ LIMITATIONS (v1):
   the TS/Python boundary; cross-reference comments in both files are the only guard.
 - duration_min is never scored. A duration-only plan (distance_km=None) degrades to
   presence-only matching once a same-sport activity exists, however short.
-- Activity.date for HEVY-sourced rows is stamped in UTC (strides_ai/hevy_sync.py), not local
-  time, while Strava/calendar-entry dates are local. Exact-string-date matching can be off by one
-  day near local midnight for lifting activities. Pre-existing bug, not fixed by this feature.
 - Matching is exact-date-string only — no "logged a day late" fuzzy matching.
 """
 
@@ -363,8 +360,7 @@ def planned_workouts_from_rows(rows: list[dict]) -> list[PlannedWorkout]:
 
 
 def compliance_activities_from_rows(rows: list[dict]) -> list[ComplianceActivity]:
-    """Drops rows with an unparseable/empty date — e.g. a HEVY workout with no start_time,
-    which hevy_sync._transform_workout stores as date=""."""
+    """Drops rows with an unparseable/empty date."""
     out = []
     for row in rows:
         try:

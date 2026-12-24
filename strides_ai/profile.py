@@ -3,7 +3,7 @@
 Storage (``profiles`` table, one JSON row per section):
   shared   personal, goals, availability, injuries_and_health, nutrition_snacks,
            other_notes, coach_voice
-  running / cycling / lifting
+  running / cycling
            since, volume, focus, background, bests{...}, gear
 
 A mode only decides which discipline sections the coach sees in full
@@ -16,15 +16,14 @@ from dataclasses import dataclass
 from .body_metrics import normalize_personal
 from .units import DEFAULT_UNIT_SYSTEM, Quantity, UnitSystem, format_value
 
-SECTIONS = ("shared", "running", "cycling", "lifting")
-DISCIPLINE_KEYS = ("running", "cycling", "lifting")
+SECTIONS = ("shared", "running", "cycling")
+DISCIPLINE_KEYS = ("running", "cycling")
 
 # Disciplines the coach sees in full for each mode, in display order.
 DISCIPLINES_BY_MODE: dict[str, tuple[str, ...]] = {
     "running": ("running",),
     "cycling": ("cycling",),
     "hybrid": ("running", "cycling"),
-    "lifting": ("lifting",),
 }
 
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -96,30 +95,6 @@ DISCIPLINES: dict[str, DisciplineSpec] = {
             ("other", "Other"),
         ),
         gear_label="Gear",
-    ),
-    "lifting": DisciplineSpec(
-        title="Lifting",
-        since_label="Lifting since",
-        volume_label="Sessions per week",
-        focus_label="Training style",
-        focus_options={
-            "general_strength": "General Strength",
-            "powerlifting": "Powerlifting",
-            "bodybuilding": "Bodybuilding / Hypertrophy",
-            "olympic": "Olympic Weightlifting",
-            "crossfit": "CrossFit / Functional Fitness",
-            "calisthenics": "Calisthenics / Bodyweight",
-            "athletic": "Athletic Performance",
-            "beginner": "Beginner / Getting Started",
-        },
-        bests=(
-            ("squat_1rm", "Squat 1RM"),
-            ("deadlift_1rm", "Deadlift 1RM"),
-            ("bench_press_1rm", "Bench press 1RM"),
-            ("overhead_press_1rm", "Overhead press 1RM"),
-            ("other", "Other"),
-        ),
-        gear_label="Equipment",
     ),
 }
 

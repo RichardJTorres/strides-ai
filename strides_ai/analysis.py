@@ -464,19 +464,13 @@ def build_analysis_summary(metrics: dict, units: UnitSystem = DEFAULT_UNIT_SYSTE
 def render_analysis_summary(row: dict, units: UnitSystem = DEFAULT_UNIT_SYSTEM) -> str | None:
     """The analysis summary for an activity row, in ``units``.
 
-    Stored summaries were rendered in whatever units were active at analysis time. Both
-    summary builders are deterministic, so completed analyses are rebuilt from the stored
-    metrics; anything else (skipped/pending/manual) returns the stored text unchanged.
+    Stored summaries were rendered in whatever units were active at analysis time. The summary
+    builder is deterministic, so completed analyses are rebuilt from the stored metrics; anything
+    else (skipped/pending/manual) returns the stored text unchanged.
     """
     stored = row.get("analysis_summary")
     if row.get("analysis_status") != "done":
         return stored
-    if row.get("sport_type") in db.LIFT_TYPES:
-        if not row.get("exercises_json"):
-            return stored
-        from .hevy_analysis import compute_hevy_metrics
-
-        return compute_hevy_metrics(row["exercises_json"], units).get("analysis_summary", stored)
     return build_analysis_summary(row, units)
 
 

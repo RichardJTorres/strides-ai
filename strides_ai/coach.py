@@ -184,8 +184,6 @@ def _training_state_section(
 ) -> str:
     """Load, projected load of the planned calendar, weekly ramp and plan conflicts — computed by
     training_state.py so the coach, the dashboard and plan edits all use the same numbers."""
-    if mode == "lifting":
-        return ""
     cfg = MODES.get(mode, MODES["running"])
     rows = [
         a for a in activities if cfg.sport_types is None or a.get("sport_type") in cfg.sport_types
@@ -400,10 +398,7 @@ def _progress_section(
     activities: list[dict], mode: str = "running", units: UnitSystem = DEFAULT_UNIT_SYSTEM
 ) -> str:
     """What the athlete sees as their streak and new records (progress.py), so the
-    coach can acknowledge them and never contradicts the app. Empty when there is nothing to say.
-
-    The streak comes from the planned-workout calendar, which lifting mode does not
-    use, so the lifting coach only hears about new lifting records."""
+    coach can acknowledge them and never contradicts the app. Empty when there is nothing to say."""
     from .progress import build_progress
 
     progress = build_progress(
@@ -414,10 +409,9 @@ def _progress_section(
         best_efforts_by_activity=db.get_all_best_efforts(),
     )
     streak, week = progress.streak, progress.streak.this_week
-    lifting = mode == "lifting"
-    fresh = [r for r in progress.records if r.is_new and (r.sport == "lift" or not lifting)]
+    fresh = [r for r in progress.records if r.is_new]
     lines = []
-    if not lifting and (streak.weeks or streak.best_weeks or week.status != "no_plan"):
+    if streak.weeks or streak.best_weeks or week.status != "no_plan":
         lines.append(
             f"Plan streak: {streak.weeks} week(s) (best {streak.best_weeks}); "
             f"{_WEEK_WORDS[week.status]} ({week.done} done, {week.missed} missed, "
@@ -794,8 +788,7 @@ def older_activity_summary(
             f"{period} | {kind} | {min(dates)}..{max(dates)} | count={len(rows)} | "
             f"distance_{total_in('distance_m', Quantity.DISTANCE)} | "
             f'minutes={total("moving_time_s")/60:.1f} | '
-            f"elevation_{total_in('elevation_gain_m', Quantity.ELEVATION)} | "
-            f'sets={total("total_sets")} | volume_{total_in("total_volume_kg", Quantity.MASS)}'
+            f"elevation_{total_in('elevation_gain_m', Quantity.ELEVATION)}"
         )
     if unknown:
         lines.append(f"Omitted: {unknown} activities with missing or invalid dates.")

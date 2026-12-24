@@ -27,11 +27,9 @@ from typing import Callable, Literal, Optional
 
 from pydantic import BaseModel
 
-from .activity_types import CYCLE_TYPES, LIFT_TYPES, RUN_TYPES
+from .activity_types import CYCLE_TYPES, RUN_TYPES
 from .analytics.aggregation import monday_of
-from .charts_lifting import _iter_working_sets, compute_one_rm_progression
 from .compliance import ComplianceStatus, DayCompliance, compliance_for_range
-from .hevy_analysis import estimate_1rm
 from .streams import BEST_EFFORT_DISTANCES
 from .units import Quantity, UnitSystem, format_value
 
@@ -40,7 +38,6 @@ MAX_PAUSED_WEEKS = 2  # consecutive unscored weeks a streak survives
 MIN_ACTIVITIES = 6  # per sport, before it has records
 RECORD_MIN_HISTORY_DAYS = 28
 RECORD_FRESH_DAYS = 14  # a record set within this many days is flagged "new"
-E1RM_EXERCISES = 6  # most-trained lifts that get an estimated-1RM record
 
 
 _DONE = (ComplianceStatus.COMPLETED, ComplianceStatus.MODIFIED)
@@ -56,10 +53,10 @@ class RecordPrev(BaseModel):
 
 
 class Record(BaseModel):
-    id: str  # "run.longest", "lift.e1rm:Bench Press"
-    sport: Literal["run", "ride", "lift"]
+    id: str  # "run.longest", "ride.most_climb"
+    sport: Literal["run", "ride"]
     label: str
-    value: float  # SI: meters, kilograms, or seconds
+    value: float  # SI: meters or seconds
     formatted: str  # in the athlete's units
     date: str  # the activity's date; the week's Monday for week records
     activity_id: Optional[int]  # None for week records
@@ -324,47 +321,6 @@ def _cardio_records(
     return [r for r in records if r is not None]
 
 
-def _lift_records(rows: list[dict], units: UnitSystem, today: date) -> list[Record]:
-    lifts = [
-        (when, row)
-        for row in rows
-        if row.get("sport_type") in LIFT_TYPES and (when := _parse_date(row)) is not None
-    ]
-    if not _eligible([when for when, _ in lifts], today):
-        return []
-
-    def mass(v: float) -> str:
-        return format_value(v, Quantity.MASS, units, decimals=1)
-
-    # The same most-trained exercises the 1RM chart shows, with the same per-set estimate.
-    titles = compute_one_rm_progression([row for _, row in lifts], top_n=E1RM_EXERCISES)[
-        "exercises"
-    ]
-    e1rm: dict[str, list[_Entry]] = {t: [] for t in titles}
-    volume: list[_Entry] = []
-    for when, row in lifts:
-        best: dict[str, float] = {}
-        for title, _muscle, s in _iter_working_sets(row):
-            if title not in e1rm:
-                continue
-            est = estimate_1rm(float(s.get("weight_kg") or 0.0), int(s.get("reps") or 0))
-            if est is not None and est > best.get(title, 0.0):
-                best[title] = est
-        for title, est in best.items():
-            e1rm[title].append((when, row["id"], round(est, 1)))
-        total = _positive(row.get("total_volume_kg"))
-        if total is not None:
-            volume.append((when, row["id"], total))
-
-    records = [
-        _record(f"lift.e1rm:{t}", "lift", f"{t} (est. 1RM)", e1rm[t], mass, today) for t in titles
-    ]
-    records.append(
-        _record("lift.session_volume", "lift", "Biggest session volume", volume, mass, today)
-    )
-    return [r for r in records if r is not None]
-
-
 # ── Monthly progression ─────────────────────────────────────────────────────────
 
 PROGRESSION_SPORTS = {"run": RUN_TYPES, "ride": CYCLE_TYPES}
@@ -480,20 +436,16 @@ def build_records(
     today: date,
     best_efforts_by_activity: Optional[dict[int, dict[str, float]]] = None,
 ) -> list[Record]:
-    """Records for every sport that has enough history: runs, then rides, then lifts."""
-    return (
-        _cardio_records(
-            rows,
-            "run",
-            "run",
-            RUN_TYPES,
-            units,
-            today,
-            best_efforts_by_activity=best_efforts_by_activity,
-        )
-        + _cardio_records(rows, "ride", "ride", CYCLE_TYPES, units, today)
-        + _lift_records(rows, units, today)
-    )
+    """Records for every sport that has enough history: runs, then rides."""
+    return _cardio_records(
+        rows,
+        "run",
+        "run",
+        RUN_TYPES,
+        units,
+        today,
+        best_efforts_by_activity=best_efforts_by_activity,
+    ) + _cardio_records(rows, "ride", "ride", CYCLE_TYPES, units, today)
 
 
 # ── Orchestrator ────────────────────────────────────────────────────────────────

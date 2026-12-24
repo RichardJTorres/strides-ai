@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 
-export type Mode = "running" | "cycling" | "hybrid" | "lifting";
+export type Mode = "running" | "cycling" | "hybrid";
 
 export interface ThemeConfig {
   accentClass: string;
@@ -61,19 +61,6 @@ export const THEMES: Record<Mode, ThemeConfig> = {
     accentHex: "#c084fc",
     name: "Hybrid",
     label: "Hybrid Coach",
-  },
-  lifting: {
-    accentClass: "text-orange-400",
-    accentBg: "bg-orange-500/20",
-    accentBorder: "border-orange-500/30",
-    accentButton: "bg-orange-600 hover:bg-orange-500",
-    accentFocus: "focus:border-orange-500/40 focus:ring-orange-500/10",
-    accentActive: "bg-orange-500/20 text-orange-400",
-    accentSolid: "bg-orange-500",
-    accentBorderSelected: "border-orange-500",
-    accentHex: "#fb923c",
-    name: "Lifting",
-    label: "Lifting Coach",
   },
 };
 

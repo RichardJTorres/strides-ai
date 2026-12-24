@@ -40,25 +40,14 @@ PORT_ANGELES = act(2, "2025-10-04", "Ride", "Port Angeles to Crescent lake", 41.
 NUTMEG = act(3, "2026-10-24", "Ride", "Nutmeg Day2 - Mixed Mild Nuts", 47.5, 3862, 6.0)
 SQUAK_12 = act(4, "2025-11-29", "Run", "Squak 12 miler", 12.7, 3594, 3.3)
 NO_CLIMB = act(5, "2026-11-10", "VirtualRide", "Zwift spin", 10.1, None, 0.7)
-LIFT = act(
-    6,
-    "2026-11-11",
-    "WeightTraining",
-    "Legs",
-    None,
-    None,
-    1.0,
-    total_sets=12,
-    total_volume_kg=9000.0,
-)
-ROWS = [SQUAK_50K, PORT_ANGELES, NUTMEG, SQUAK_12, NO_CLIMB, LIFT]
+ROWS = [SQUAK_50K, PORT_ANGELES, NUTMEG, SQUAK_12, NO_CLIMB]
 
 
 def names(text):
     """The activities in `text`, in the order they appear in it."""
     found = [
         n
-        for n in ("Squak Mountain 50k", "Port Angeles", "Nutmeg", "Squak 12", "Zwift", "Legs")
+        for n in ("Squak Mountain 50k", "Port Angeles", "Nutmeg", "Squak 12", "Zwift")
         if n in text
     ]
     return sorted(found, key=text.index)
@@ -71,13 +60,12 @@ def test_most_climbing_first_finds_the_50k_not_the_3862_ft_ride():
     out = lt.search_activities(ROWS, {"sort_by": "elevation", "limit": 3}, I)
     assert names(out) == ["Squak Mountain 50k", "Port Angeles", "Nutmeg"]
     assert "8379" in out and "3873" in out and "Zwift" not in out
-    assert "5 matching activities; showing 3, most climbing first." in out  # the lift is not 'any'
+    assert "5 matching activities; showing 3, most climbing first." in out
 
 
-def test_missing_values_sort_last_and_lifts_are_left_out_of_any():
+def test_missing_values_sort_last():
     out = lt.search_activities(ROWS, {"sort_by": "elevation", "limit": 20}, I)
     assert out.index("Squak 12") < out.index("Zwift")
-    assert "Legs" not in out
 
 
 def test_sport_filters_name_and_dates():
@@ -90,7 +78,6 @@ def test_sport_filters_name_and_dates():
     assert names(squak) == ["Squak Mountain 50k", "Squak 12"]
     window = lt.search_activities(ROWS, {"date_from": "2026-01-01", "date_to": "2026-10-31"}, M)
     assert names(window) == ["Nutmeg", "Squak Mountain 50k"]
-    assert "Legs" in lt.search_activities(ROWS, {"sport": "lift"}, M)
 
 
 def test_default_order_is_newest_first_and_deterministic():
@@ -189,10 +176,11 @@ def test_no_range_match_echoes_the_filters():
     ],
 )
 def test_bad_filter_arguments_come_back_as_error_text(args, fragment):
+    swim = act(6, "2026-11-11", "Swim", "Pool laps", 1.0, None, 0.5)
     out = lt.run_read_tool(
         "search_activities",
         args,
-        load_activities=lambda: ROWS,
+        load_activities=lambda: [*ROWS, swim],
         load_plan=lambda a, b: [],
         units=I,
         today=TODAY,

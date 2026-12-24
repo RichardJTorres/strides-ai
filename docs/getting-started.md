@@ -12,9 +12,8 @@ minutes, plus however long the first Strava sync takes for your history.
 7. [Connect Strava and run the first sync](#7-connect-strava-and-run-the-first-sync)
 8. [Set your preferences](#8-set-your-preferences)
 9. [Fill in your profile](#9-fill-in-your-profile)
-10. [Optional: connect HEVY for lifting](#10-optional-connect-hevy-for-lifting)
-11. [Keeping data up to date](#11-keeping-data-up-to-date)
-12. [Troubleshooting](#troubleshooting)
+10. [Keeping data up to date](#10-keeping-data-up-to-date)
+11. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -163,7 +162,7 @@ Open **Settings** (bottom of the sidebar).
 
 | Setting | What to choose |
 |---|---|
-| **Mode** | *Running*, *Cycling*, *Hybrid* (running and cycling together) or *Lifting* (HEVY). The mode chooses which activities the coach and the Analytics tabs focus on, and which discipline sections of your profile the coach reads in full. Each mode has its own chat history. Your profile, calendar and memories are shared by every mode. |
+| **Mode** | *Running*, *Cycling*, or *Hybrid* (running and cycling together). The mode chooses which activities the coach and the Analytics tabs focus on, and which discipline sections of your profile the coach reads in full. Each mode has its own chat history. Your profile, calendar and memories are shared by every mode. |
 | **Units** | *Metric* or *Imperial*. You can change it at any time: data is stored once and converted for display. |
 | **Calendar Week Start** | *Monday* or *Sunday*. This only changes how the calendar is drawn. Training weeks, streaks and ramp are always counted Monday to Sunday. |
 | **Coach Voice** | *Default*, *Supportive*, *Technical*, *Beginner Friendly* and others, or *Custom* to write your own instruction. It applies to every mode. |
@@ -188,7 +187,7 @@ Start with these:
    week, your long-session day and the days you can train.
 3. **Injuries & health.** Anything current or recurring. The coach always keeps injury notes in
    context.
-4. **Your discipline cards** (Running, Cycling, Lifting). How long you have done the sport,
+4. **Your discipline cards** (Running, Cycling). How long you have done the sport,
    your current volume, your focus and your personal bests. Inactive disciplines sit in a
    collapsible **Other training** section at the bottom.
 5. **Nutrition & snacks** and **Other notes** for anything else the coach should know.
@@ -196,32 +195,13 @@ Start with these:
 Each section saves on its own. Races don't belong in the profile: add them to the calendar
 (the [Tutorial](tutorial.md#4-add-your-races) shows how).
 
-## 10. Optional: connect HEVY for lifting
-
-Lifting mode reads your workouts from [HEVY](https://hevy.com). It needs a HEVY Pro
-subscription.
-
-1. Get your API key at <https://hevy.com/settings?developer>.
-2. Add it to `.env`:
-   ```dotenv
-   HEVY_API_KEY=your_hevy_api_key
-   ```
-3. Restart `make dev`, which reads `.env` only at startup.
-4. In **Settings → HEVY Sync**, click **Sync New** (or **Full Sync** to re-fetch your entire
-   HEVY history). **Refresh Templates** downloads HEVY's exercise catalogue, which provides the
-   muscle-group breakdowns.
-5. Switch **Mode** to **Lifting**.
-
-Each HEVY workout is analysed for total volume, working sets, average RPE, estimated one-rep
-maxes and muscle groups. Lifting mode hides the Calendar tab.
-
-## 11. Keeping data up to date
+## 10. Keeping data up to date
 
 The app does not sync on its own. Sync whenever you want the coach to see your latest
 sessions:
 
-- **Today → Sync now** or **Activities → Sync Activities** fetches new activities from Strava
-  (and HEVY, if configured). It stops at the first activity it already has, so it is quick.
+- **Today → Sync now** or **Activities → Sync Activities** fetches new activities from Strava.
+  It stops at the first activity it already has, so it is quick.
 - The chat's activity picker (the ⚡ *Attach an activity's stats and analysis* button) has a
   **Sync now** button that does the same.
 - **Settings → Strava Sync → Full Sync** fetches your whole history again. Use it to pick up
@@ -250,7 +230,7 @@ default), `GEMINI_API_KEY` for `gemini`, `OPENAI_API_KEY` for `openai`. Add it, 
 `PROVIDER` to match the key you have.
 
 ### The server exits with "Missing STRAVA_CLIENT_ID or STRAVA_CLIENT_SECRET"
-Both values are required, even if you only plan to use Lifting mode.
+Both values are required in `.env` before starting the server.
 
 ### Sync says "Strava is not connected"
 Connect it first: **Settings → Strava Sync → Connect Strava**.

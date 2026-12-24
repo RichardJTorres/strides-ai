@@ -297,7 +297,7 @@ def test_planned_workouts_from_rows_drops_unparseable_date():
 
 
 def test_compliance_activities_from_rows_drops_empty_date():
-    """Covers HEVY's date='' case for a workout with no start_time."""
+    """Covers rows with an empty date string."""
     rows = [
         {"id": 1, "date": "2026-06-10", "sport_type": "Run", "distance_m": 5000.0},
         {"id": 2, "date": "", "sport_type": "WeightTraining", "distance_m": None},
@@ -315,7 +315,7 @@ def test_compliance_activities_from_rows_sport_type_none_handled():
 
 def test_sport_type_match_is_case_sensitive():
     """Documents the exact-string-match assumption: Activity.sport_type is always written from
-    Strava's/Hevy's own canonical strings, never user-typed, so this is a documented assumption
+    Strava's own canonical strings, never user-typed, so this is a documented assumption
     rather than a defensive check."""
     p = plan("Easy Run", distance_km=5.0)
     act = activity(sport_type="run", distance_m=5_000.0)  # lowercase — does not match RUN_TYPES

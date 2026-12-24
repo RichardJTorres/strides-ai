@@ -5,7 +5,7 @@ import { ErrorState, LoadingState } from "../ui/states";
 import { SPORTS_BY_MODE, WEEK_STATUS_TEXT, useProgress, type ProgressRecord } from "./api";
 import ProgressionCard from "./ProgressionCard";
 
-const SPORT_LABEL = { run: "Running", ride: "Cycling", lift: "Lifting" } as const;
+const SPORT_LABEL = { run: "Running", ride: "Cycling" } as const;
 
 function RecordRow({ record: r }: { record: ProgressRecord }) {
   // A week record is dated by its Monday; an activity record links to the activity.
@@ -35,8 +35,7 @@ function RecordRow({ record: r }: { record: ProgressRecord }) {
 }
 
 /**
- * The plan streak, personal records and long-term progression for the mode's sports. Lifting has
- * no planned-workout calendar and its own 1RM charts, so it shows records only.
+ * The plan streak, personal records and long-term progression for the mode's sports.
  */
 export default function ProgressCard({ mode }: { mode: string }) {
   const { data, loading, error, reload } = useProgress();
@@ -48,38 +47,36 @@ export default function ProgressCard({ mode }: { mode: string }) {
   const week = streak.this_week;
   return (
     <div className="space-y-5">
-      {mode !== "lifting" && (
-        <section className="bg-gray-900 rounded-lg border border-gray-800 p-5">
-          <h3 className="text-gray-100 font-semibold">Plan streak</h3>
-          <p className="text-gray-500 text-xs mt-0.5">
-            A week counts when you do at least one planned workout and miss at most{" "}
-            {streak.max_misses}. Shortened workouts count; rest days are not scored.
-          </p>
-          <div className="mt-4 grid grid-cols-3 gap-2">
-            <div className="bg-gray-800/60 rounded-md px-3 py-2">
-              <div className="text-[11px] text-gray-500">Current</div>
-              <div className="text-gray-100 font-semibold tabular-nums">
-                {streak.weeks} week{streak.weeks === 1 ? "" : "s"}
-              </div>
+      <section className="bg-gray-900 rounded-lg border border-gray-800 p-5">
+        <h3 className="text-gray-100 font-semibold">Plan streak</h3>
+        <p className="text-gray-500 text-xs mt-0.5">
+          A week counts when you do at least one planned workout and miss at most{" "}
+          {streak.max_misses}. Shortened workouts count; rest days are not scored.
+        </p>
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          <div className="bg-gray-800/60 rounded-md px-3 py-2">
+            <div className="text-[11px] text-gray-500">Current</div>
+            <div className="text-gray-100 font-semibold tabular-nums">
+              {streak.weeks} week{streak.weeks === 1 ? "" : "s"}
             </div>
-            <div className="bg-gray-800/60 rounded-md px-3 py-2">
-              <div className="text-[11px] text-gray-500">Best</div>
-              <div className="text-gray-100 font-semibold tabular-nums">
-                {streak.best_weeks} week{streak.best_weeks === 1 ? "" : "s"}
-              </div>
-            </div>
-            <a href={hrefFor("calendar")} className="bg-gray-800/60 rounded-md px-3 py-2 hover:bg-gray-800">
-              <div className="text-[11px] text-gray-500">This week</div>
-              <div className="text-gray-100 font-semibold">{WEEK_STATUS_TEXT[week.status]}</div>
-              {week.status !== "no_plan" && (
-                <div className="text-[11px] text-gray-500 tabular-nums">
-                  {week.done} done · {week.missed} missed · {week.upcoming} to go
-                </div>
-              )}
-            </a>
           </div>
-        </section>
-      )}
+          <div className="bg-gray-800/60 rounded-md px-3 py-2">
+            <div className="text-[11px] text-gray-500">Best</div>
+            <div className="text-gray-100 font-semibold tabular-nums">
+              {streak.best_weeks} week{streak.best_weeks === 1 ? "" : "s"}
+            </div>
+          </div>
+          <a href={hrefFor("calendar")} className="bg-gray-800/60 rounded-md px-3 py-2 hover:bg-gray-800">
+            <div className="text-[11px] text-gray-500">This week</div>
+            <div className="text-gray-100 font-semibold">{WEEK_STATUS_TEXT[week.status]}</div>
+            {week.status !== "no_plan" && (
+              <div className="text-[11px] text-gray-500 tabular-nums">
+                {week.done} done · {week.missed} missed · {week.upcoming} to go
+              </div>
+            )}
+          </a>
+        </div>
+      </section>
 
       <section className="bg-gray-900 rounded-lg border border-gray-800 p-5">
         <h3 className="text-gray-100 font-semibold">Personal records</h3>
@@ -112,13 +109,8 @@ export default function ProgressCard({ mode }: { mode: string }) {
         })}
       </section>
 
-      {mode !== "lifting" && (
-        // Keyed by mode: the card's sport choice belongs to the mode it was made in.
-        <ProgressionCard
-          key={mode}
-          sports={sports.filter((s): s is "run" | "ride" => s !== "lift")}
-        />
-      )}
+      {/* Keyed by mode: the card's sport choice belongs to the mode it was made in. */}
+      <ProgressionCard key={mode} sports={sports} />
     </div>
   );
 }

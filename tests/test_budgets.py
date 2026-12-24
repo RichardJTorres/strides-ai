@@ -353,15 +353,12 @@ def test_summary_distinguishes_sports_and_dates():
             sport_type=s,
             distance_m=1000,
             moving_time_s=600,
-            total_sets=sets,
-            total_volume_kg=volume,
         )
-        for s, sets, volume in [("Run", 0, 0), ("Ride", 0, 0), ("WeightTraining", 4, 200)]
+        for s in ("Run", "Ride", "WeightTraining")
     ]
     text = older_activity_summary(rows, date(2026, 10, 15))
     assert "running" in text and "cycling" in text and "strength" in text
     assert text.count("2026-10-01..2026-10-01 | count=1") == 3
-    assert "sets=4 | volume_kg=200.0" in text
 
 
 def test_tool_sequences_are_not_split(adapter):

@@ -180,11 +180,10 @@ export function buildPromptStarters(ctx: PromptContext): PromptStarter[] {
     if (!starters.some((s) => s.id === item.id)) starters.push(item);
   };
 
-  // 1. Recent activity debrief (within 2 days for cardio, 4 days for lifting)
+  // 1. Recent activity debrief (within 2 days)
   if (ctx.recentActivity && ctx.recentActivity.date) {
     const ageDays = daysBetween(ctx.recentActivity.date, ctx.todayStr);
-    const maxAge = ctx.mode === "lifting" ? 4 : 2;
-    if (ageDays >= 0 && ageDays <= maxAge) {
+    if (ageDays >= 0 && ageDays <= 2) {
       const when = relativeDayLabel(ctx.recentActivity.date, ctx.todayStr) ?? ctx.recentActivity.date;
       const fullName = ctx.recentActivity.name?.trim() || "session";
       const shortName = shortenName(fullName);
@@ -198,30 +197,7 @@ export function buildPromptStarters(ctx: PromptContext): PromptStarter[] {
     }
   }
 
-  // Lifting mode has no calendar/races/CTL — return strength-tailored starters.
-  if (ctx.mode === "lifting") {
-    push({
-      id: "lifting-next",
-      label: "Plan my next lifting session",
-      subtitle: "Exercises, sets & targets",
-      draft: "Based on my recent sessions and volume, what should I focus on in my next lifting workout?",
-    });
-    push({
-      id: "lifting-progression",
-      label: "Review volume & strength progress",
-      subtitle: "Recent trends & PRs",
-      draft: "How are my lifting volume and strength trends progressing over the last few weeks?",
-    });
-    push({
-      id: "lifting-deload",
-      label: "Check if I need a deload",
-      subtitle: "Fatigue & recovery check",
-      draft: "Looking at my recent training volume and effort, should I keep pushing or schedule a deload week?",
-    });
-    return starters.slice(0, 4);
-  }
-
-  // 2. Today's planned race, event, or workout (cardio modes)
+  // 2. Today's planned race, event, or workout
   const todayRace = ctx.todayEntries.find((e) => e.kind === "race");
   const todayEvent = ctx.todayEntries.find((e) => e.kind === "event");
   const todayWorkouts = ctx.todayEntries.filter((e) => e.kind === "workout");

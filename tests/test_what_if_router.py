@@ -154,9 +154,9 @@ def test_deleting_an_unknown_entry_is_a_no_op_as_it_is_in_the_calendar(tmp_db):
     assert digest["changes"] == [] and digest["metrics"] == []
 
 
-def test_lifting_is_evaluated_as_running_like_the_load_strip(tmp_db):
+def test_unknown_mode_falls_back_to_running_like_the_load_strip(tmp_db):
     _seed_history()
-    assert _call([STRENGTH], mode="lifting")["digest"]["mode"] == "running"
+    assert _call([STRENGTH], mode="unknown")["digest"]["mode"] == "running"
     assert _call([STRENGTH], mode="cycling")["digest"]["mode"] == "cycling"
 
 

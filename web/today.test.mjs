@@ -143,24 +143,6 @@ test('buildPromptStarters adapts when today has nothing planned or workout is al
   assert.ok(!completed.some((s) => s.id === 'today-workout'));
 });
 
-test('buildPromptStarters returns strength-focused starters in lifting mode', () => {
-  const starters = today.buildPromptStarters({
-    mode: 'lifting',
-    todayStr: '2026-06-15',
-    todayEntries: [],
-    recentActivity: { id: 99, name: 'Lower Body A', date: '2026-06-13', sport_type: 'WeightTraining' },
-    nextRace: null,
-    conflicts: [],
-  });
-  assert.equal(starters.length, 4);
-  assert.equal(starters[0].id, 'debrief-recent');
-  assert.equal(starters[0].attachActivity.id, 99);
-  assert.deepEqual(
-    starters.slice(1).map((s) => s.id),
-    ['lifting-next', 'lifting-progression', 'lifting-deload'],
-  );
-});
-
 test('buildPromptStarters handles multi-workout days, blocked days, streak-at-risk, and stale activities', () => {
   const multi = today.buildPromptStarters({
     mode: 'running',

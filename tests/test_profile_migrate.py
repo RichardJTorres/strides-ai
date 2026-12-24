@@ -1,4 +1,4 @@
-"""Legacy per-mode profile rows -> unified shared/running/cycling/lifting rows."""
+"""Legacy per-mode profile rows -> unified shared/running/cycling rows."""
 
 import json
 
@@ -64,13 +64,6 @@ def test_running_row_keys_are_renamed():
     assert r["bests"]["marathon"] == "3:05"
 
 
-def test_lifting_equipment_and_stray_gear():
-    out = unify_rows({"lifting": {"equipment": "Home gym", "gear": "Belt"}})
-    assert out["lifting"]["gear"] == "Home gym"
-    out = unify_rows({"lifting": {"gear": "Belt"}})
-    assert out["lifting"]["gear"] == "Belt"
-
-
 def test_hybrid_gear_goes_to_first_empty_discipline():
     assert unify_rows({"hybrid": {"gear": "G"}})["running"]["gear"] == "G"
     out = unify_rows({"running": {"gear": "R"}, "hybrid": {"gear": "G"}})
@@ -125,7 +118,6 @@ def test_migrate_rows_is_idempotent_and_keeps_legacy_rows():
         "shared",
         "running",
         "cycling",
-        "lifting",
         "legacy:personal",
         "legacy:running",
         "legacy:hybrid",

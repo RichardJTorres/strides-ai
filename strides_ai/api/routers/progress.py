@@ -45,8 +45,5 @@ def progress_months(
 ) -> Progression:
     """Month by month volume and peaks for one sport, in SI; the same series the coach's
     get_progression tool reads, so a chart and the chat show the same numbers."""
-    rows = [
-        a.model_dump(exclude={"raw_json", "exercises_json", "deep_dive_report"})
-        for a in crud.get_all(session)
-    ]
+    rows = [a.model_dump(exclude={"raw_json", "deep_dive_report"}) for a in crud.get_all(session)]
     return monthly_progression(rows, sport, months, date.today())

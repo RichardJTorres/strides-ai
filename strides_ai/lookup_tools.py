@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Callable
 
-from .activity_types import CYCLE_TYPES, LIFT_TYPES, RUN_TYPES
+from .activity_types import CYCLE_TYPES, RUN_TYPES
 from .analytics.aggregation import monday_of
 from .coach import PLAN_TABLE_HEADER, build_training_log, plan_row_text
 from .dates import fmt_day, parse_day
@@ -39,9 +39,9 @@ MAX_CALENDAR_DAYS = 62
 MAX_CALENDAR_ROWS = 40
 DEFAULT_CALENDAR_DAYS = 14
 
-SPORTS = ("any", "run", "ride", "lift")
-_SPORT_TYPES = {"run": RUN_TYPES, "ride": CYCLE_TYPES, "lift": LIFT_TYPES}
-_LOG_MODE = {"any": "hybrid", "run": "running", "ride": "cycling", "lift": "lifting"}
+SPORTS = ("any", "run", "ride")
+_SPORT_TYPES = {"run": RUN_TYPES, "ride": CYCLE_TYPES}
+_LOG_MODE = {"any": "hybrid", "run": "running", "ride": "cycling"}
 # sort_by -> (row field, label); every sort is highest first, with missing values last.
 SORTS = {
     "date": ("date", "most recent first"),
@@ -65,7 +65,7 @@ READ_TOOLS = (
         "lists the most recent). Use it before saying you cannot find or compare an activity, "
         "and before claiming any superlative (longest, biggest climb, fastest, first, never). "
         "Returns up to 20 rows in the same table format as the training log, with the totals of "
-        "the rows shown. 'any' covers every activity except strength sessions; use 'lift' for those. "
+        "the rows shown. 'any' covers every logged activity. "
         "Distance and elevation ranges are in the units this prompt uses. similar_to finds the "
         "same route done before (by GPS track, any date) and orders by route overlap; privacy "
         "zones trim the ends near home, so overlap is a lower bound.",
@@ -200,7 +200,7 @@ def _sport_arg(args: dict) -> str:
 def _in_sport(row: dict, sport: str) -> bool:
     kind = row.get("sport_type") or ""
     if sport == "any":
-        return kind not in LIFT_TYPES
+        return True
     return kind in _SPORT_TYPES[sport]
 
 
@@ -261,7 +261,7 @@ def _in_ranges(row: dict, ranges) -> bool:
 def _route_sport(row: dict) -> str | None:
     kind = row.get("sport_type") or ""
     for sport, types in _SPORT_TYPES.items():
-        if sport != "lift" and kind in types:
+        if kind in types:
             return sport
     return None
 
@@ -410,7 +410,7 @@ def search_activities(rows: list[dict], args: dict, units: UnitSystem) -> str:
         span = f", {dates[0]} to {dates[-1]}" if dates else ""
         return (
             f"No activities matched ({', '.join(filters)}). Searched {len(pool)} "
-            f"{sport if sport != 'any' else 'non-strength'} activities{span}."
+            f"{sport if sport != 'any' else 'total'} activities{span}."
         )
     shown = matched[:limit]
     head = f"{len(matched)} matching activities; showing {len(shown)}, {label}."

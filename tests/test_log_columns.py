@@ -87,7 +87,6 @@ def test_headers_name_the_columns_and_units():
         assert "ANALYSIS" not in h
     assert "CLIMB(m/km)" in header_m and "FADE(s/km)" in header_m
     assert "CLIMB(ft/mi)" in header_i and "FADE(s/mi)" in header_i
-    assert "ANALYSIS" in MODES["lifting"].log_header(M)  # lifting is unchanged
 
 
 def test_hybrid_row_ends_with_the_columns_and_no_truncated_prose():

@@ -91,10 +91,14 @@ def to_dict(row: ChatTurn) -> dict:
 
 
 def pending_modes(session: Session) -> list[str]:
-    """Modes whose latest turn is still running or finished without the client receiving it."""
+    """Active modes whose latest turn is still running or finished without the client receiving it."""
+    from ..config import VALID_MODES
+
     modes = session.exec(select(ChatTurn.mode).distinct()).all()
     result = []
     for mode in modes:
+        if mode not in VALID_MODES:
+            continue
         row = latest(session, mode)
         if row is not None and (row.status == "running" or not row.delivered):
             result.append(mode)

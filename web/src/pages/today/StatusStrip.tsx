@@ -1,9 +1,9 @@
 import { hrefFor } from "../../nav";
-import { SPORTS_BY_MODE, WEEK_STATUS_TEXT, type Progress, type WeekStatus } from "../../progress/api";
+import { WEEK_STATUS_TEXT, type Progress, type WeekStatus } from "../../progress/api";
 import Badge from "../../ui/Badge";
 import LoadRatioBar from "../../ui/LoadRatioBar";
 import { formatDate } from "../../ui/format";
-import { useTheme, type Mode } from "../../ui/theme";
+import { useTheme } from "../../ui/theme";
 import type { TrainingState } from "../calendar/types";
 import { loadZone, type SelectedRace } from "./prompts";
 
@@ -16,68 +16,13 @@ const WEEK_STATUS_TONE: Record<WeekStatus, "success" | "warning" | "danger" | "n
 };
 
 interface Props {
-  mode: Mode;
   trainingState: TrainingState | null;
   nextRace: SelectedRace | null;
   progress: Progress | null;
-  activityCount: number;
 }
 
-export default function StatusStrip({ mode, trainingState, nextRace, progress, activityCount }: Props) {
+export default function StatusStrip({ trainingState, nextRace, progress }: Props) {
   const theme = useTheme();
-
-  if (mode === "lifting") {
-    const liftSports = SPORTS_BY_MODE.lifting;
-    const liftRecords = (progress?.records ?? []).filter((r) => liftSports.includes(r.sport));
-    const latestRecord = liftRecords.find((r) => r.is_new) ?? liftRecords[0] ?? null;
-
-    return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <a
-          href={hrefFor("analytics", "progress")}
-          className="rounded-xl border border-gray-800 bg-gray-900 p-4 hover:border-gray-700 transition-colors"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium uppercase tracking-wide text-gray-500">Strength Records</span>
-            {liftRecords.some((r) => r.is_new) && <Badge tone="highlight">New PR</Badge>}
-          </div>
-          {latestRecord ? (
-            <>
-              <div className="mt-1.5 flex items-baseline gap-2">
-                <span className={`text-lg font-semibold ${theme.accentClass}`}>{latestRecord.formatted}</span>
-                <span className="text-xs text-gray-400 truncate">{latestRecord.label}</span>
-              </div>
-              <p className="mt-1 text-xs text-gray-500">
-                {liftRecords.length} tracked record{liftRecords.length === 1 ? "" : "s"} · View progress →
-              </p>
-            </>
-          ) : (
-            <>
-              <div className="mt-1.5 text-lg font-semibold text-gray-200">{activityCount} session{activityCount === 1 ? "" : "s"}</div>
-              <p className="mt-1 text-xs text-gray-500">
-                Records appear after 6 sessions across 28 days · View analytics →
-              </p>
-            </>
-          )}
-        </a>
-
-        <a
-          href={hrefFor("activities")}
-          className="rounded-xl border border-gray-800 bg-gray-900 p-4 hover:border-gray-700 transition-colors"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium uppercase tracking-wide text-gray-500">Training Log</span>
-          </div>
-          <div className="mt-1.5 text-lg font-semibold text-gray-100">
-            {activityCount > 0 ? `${activityCount} lifting session${activityCount === 1 ? "" : "s"}` : "No sessions yet"}
-          </div>
-          <p className="mt-1 text-xs text-gray-500">
-            Browse sessions, volume trends &amp; deep dives →
-          </p>
-        </a>
-      </div>
-    );
-  }
 
   const load = trainingState?.load;
   const zone = load ? loadZone(load.ratio, trainingState?.thresholds) : null;

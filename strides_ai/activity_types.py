@@ -4,7 +4,7 @@ The application owns these models. Every data source sync function must
 normalize its raw API data into one of these types before persisting.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
 
@@ -36,7 +36,6 @@ class SportType(str, Enum):
 
 RUN_TYPES = frozenset({SportType.RUN, SportType.TRAIL_RUN, SportType.VIRTUAL_RUN})
 CYCLE_TYPES = frozenset({SportType.RIDE, SportType.VIRTUAL_RIDE, SportType.GRAVEL_RIDE})
-LIFT_TYPES = frozenset({SportType.WEIGHT_TRAINING})
 
 
 @dataclass
@@ -61,23 +60,4 @@ class CardioActivity:
     raw_json: Optional[str] = None
 
 
-@dataclass
-class StrengthActivity:
-    """Canonical model for weightlifting workouts (HEVY et al.)."""
-
-    id: int
-    source: str
-    sport_type: SportType = field(default=SportType.WEIGHT_TRAINING)
-    name: Optional[str] = None
-    date: Optional[str] = None
-    moving_time_s: Optional[int] = None
-    elapsed_time_s: Optional[int] = None
-    perceived_exertion: Optional[float] = None
-    external_id: Optional[str] = None
-    exercises_json: Optional[str] = None
-    total_volume_kg: Optional[float] = None
-    total_sets: Optional[int] = None
-    raw_json: Optional[str] = None
-
-
-CanonicalActivity = CardioActivity | StrengthActivity
+CanonicalActivity = CardioActivity

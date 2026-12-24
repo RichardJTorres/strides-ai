@@ -221,7 +221,7 @@ def test_refresh_does_not_replace_coordinator_or_active_backend(tmp_db, monkeypa
     coordinator.start(turn, "running profile", "hi", "hi", None)
     assert entered.wait(2)
     config["label"] = "new"
-    deps.init_backend(app, mode="lifting", provider="openai")
+    deps.init_backend(app, mode="cycling", provider="openai")
     deps.init_backend(app)  # profile/sync refresh
     assert app.state.conversations is coordinator
     assert turn.backend.mode == "running"

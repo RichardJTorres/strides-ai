@@ -1,8 +1,8 @@
 """How a real endurance coach builds a block: the principles the chat coach and plan generation follow.
 
-Kept short and shared so the two planners cannot drift. Endurance modes only (running, cycling,
-hybrid); lifting programming has its own logic. The numbers the principles refer to (proven level,
-longest sessions, off weeks, ramp) come from the Training State section (training_state.py).
+Kept short and shared so the two planners cannot drift. The numbers the principles refer to
+(proven level, longest sessions, off weeks, ramp) come from the Training State section
+(training_state.py).
 
 Sources:
 - Single-run spikes, the best-evidenced running injury signal: Frandsen et al., BJSM 2025,
@@ -58,5 +58,5 @@ ENDURANCE_MODES = frozenset({"running", "cycling", "hybrid"})
 
 
 def planning_principles(mode: str | None) -> str:
-    """The principles for an endurance mode; "" for lifting (or an unknown mode)."""
+    """The principles for an endurance mode; "" for an unknown mode."""
     return PLANNING_PRINCIPLES if mode in ENDURANCE_MODES else ""

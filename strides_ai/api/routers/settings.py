@@ -22,8 +22,11 @@ class SettingsBody(BaseModel):
 
 
 def _settings_payload(session: Session) -> dict:
+    mode = crud.get(session, "mode", "running")
+    if mode not in VALID_MODES:
+        mode = "running"
     return {
-        "mode": crud.get(session, "mode", "running"),
+        "mode": mode,
         "provider": crud.get(session, "provider", get_settings().provider),
         "unit_system": crud.get_unit_system(session).value,
         "week_start": crud.get_week_start(session),

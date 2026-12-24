@@ -29,9 +29,6 @@ def _base_run():
         "suffer_score_mismatch_flag": None,
         "user_notes": None,
         "deep_dive_report": None,
-        "total_sets": None,
-        "total_volume_kg": None,
-        "exercises_json": None,
     }
 
 
@@ -173,29 +170,6 @@ def test_deep_dive_report_included_verbatim():
 def test_deep_dive_absent_reports_not_yet_run():
     card = build_activity_card(_base_run())
     assert "Deep dive analysis: not yet run for this activity." in card
-
-
-def test_lifting_activity_uses_volume_and_sets_not_distance():
-    activity = _base_run()
-    activity["sport_type"] = "WeightTraining"
-    activity["distance_m"] = None
-    activity["avg_pace_s_per_km"] = None
-    activity["total_sets"] = 18
-    activity["total_volume_kg"] = 4320.5
-    card = build_activity_card(activity)
-    assert "Sets: 18" in card
-    assert "Volume: 4320 kg" in card
-    assert "Distance:" not in card
-
-
-def test_sport_type_missing_falls_back_to_exercises_json_for_lifting_detection():
-    activity = _base_run()
-    activity["sport_type"] = None
-    activity["exercises_json"] = "[]"
-    activity["total_sets"] = 5
-    activity["total_volume_kg"] = 100.0
-    card = build_activity_card(activity)
-    assert "Sets: 5" in card
 
 
 # ── planned_workout_block (deep-dive context) ──

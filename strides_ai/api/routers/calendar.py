@@ -146,10 +146,9 @@ def put_calendar_prefs(body: CalendarPrefsBody, session: Session = Depends(get_s
 
 
 def _load_mode(request: Request, mode: str | None = None) -> str:
-    """The coaching mode load is computed for: the request's, else the app's. Lifting has no load
-    model of its own, so it reads as running (what the Calendar's load strip shows)."""
+    """The coaching mode load is computed for: the request's, else the app's."""
     mode = mode or getattr(request.app.state, "mode", "running")
-    return "running" if mode not in VALID_MODES or mode == "lifting" else mode
+    return "running" if mode not in VALID_MODES else mode
 
 
 @router.get("/calendar/training-state")
@@ -513,8 +512,6 @@ def _apply_guardrails(
     Load is checked against the plan as the modal's default (Replace) leaves it: the existing
     workout entries in the range are removed as the generated ones are added, so they are not
     counted twice. Append would add on top of them, which this check does not model."""
-    if mode == "lifting":
-        return result
     replaced = [
         p["id"]
         for p in plan_rows
@@ -573,7 +570,7 @@ async def generate_plan(
     today = date_cls.today()
     state = (
         build_training_state(mode_rows, all_plan, prefs, mode, units, today)
-        if mode in VALID_MODES and mode != "lifting"
+        if mode in VALID_MODES
         else None
     )
     training_state_text = render_for_prompt(state, units) if state else ""
