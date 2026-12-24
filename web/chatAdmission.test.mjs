@@ -33,6 +33,19 @@ test('HTTP 413 shows the server reason, or the generic message without one', () 
     'Your message could not be accepted. Please try again.',
     'Your message could not be accepted. Please try again.']);
 });
+test('HTTP 499 restores the draft and attachments with no error banner', () => {
+  const attachment = { name: 'training.csv' };
+  const state = { draft: 'My question', files: [attachment], previews: ['blob:preview'] };
+  let error = 'stale error';
+  const accepted = handleChatAdmission({ ok: false, status: 499 }, () => {
+    assert.fail('cancelled pre-admission must not clear attachments');
+  }, message => { error = message; });
+  assert.equal(accepted, false);
+  assert.equal(state.draft, 'My question');
+  assert.deepEqual(state.files, [attachment]);
+  assert.deepEqual(state.previews, ['blob:preview']);
+  assert.equal(error, '');
+});
 test('accepted stream clears the composer exactly once', () => {
   let clears = 0;
   assert.equal(handleChatAdmission({ ok: true, status: 200 }, () => { clears++; }, () => assert.fail()), true);

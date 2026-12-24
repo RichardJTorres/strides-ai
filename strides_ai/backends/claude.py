@@ -134,6 +134,7 @@ class ClaudeBackend(BaseBackend):
         model: str = DEFAULT_MODEL,
     ) -> None:
         self._client = anthropic.Anthropic(api_key=api_key, max_retries=0)
+        self._attach_cancellable_transport(getattr(self._client, "_client", None))
         self._model = model
         # History stays in Anthropic format; initial messages have str content
         # which the API accepts directly.

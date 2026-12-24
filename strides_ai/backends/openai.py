@@ -133,6 +133,7 @@ class OpenAIBackend(BaseBackend):
         model: str = DEFAULT_MODEL,
     ) -> None:
         self._client = _openai.OpenAI(api_key=api_key, max_retries=0)
+        self._attach_cancellable_transport(getattr(self._client, "_client", None))
         self._model = model
         # OpenAI uses the same role/content format as our neutral history format.
         self._history: list[dict] = list(initial_history)

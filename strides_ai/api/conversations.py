@@ -119,6 +119,7 @@ class Turn:
     mode: str
     backend: object = None
     cancel: threading.Event = field(default_factory=threading.Event)
+    timed_out: bool = False
     tokens: queue.Queue = field(default_factory=queue.Queue)
     worker: threading.Thread | None = None
     turn_id: int | None = None
@@ -143,6 +144,8 @@ class ConversationCoordinator:
             self._active[mode] = turn
         try:
             turn.backend = self._factory(mode)
+            if turn.backend is not None:
+                turn.backend.cancel_event = turn.cancel
             return turn
         except BaseException:
             self.release(turn)
@@ -176,6 +179,8 @@ class ConversationCoordinator:
             try:
                 system = turn.backend.prepare_turn(system, message, attachments)
             except ValueError as exc:
+                if turn.cancel.is_set():
+                    raise InterruptedError("cancelled") from None
                 import logging
                 from ..budget import estimate
 
@@ -197,6 +202,12 @@ class ConversationCoordinator:
                     ),
                 )
                 raise HTTPException(413, str(exc)) from exc
+            except Exception:
+                if turn.cancel.is_set():
+                    raise InterruptedError("cancelled") from None
+                raise
+        if turn.cancel.is_set():
+            raise InterruptedError("cancelled")
         if on_admitted is not None:
             on_admitted()
         with Session(get_engine()) as session:
@@ -219,6 +230,7 @@ class ConversationCoordinator:
             if turn.cancel.is_set():
                 raise InterruptedError("cancelled")
             if time.monotonic() - turn.started > _backstop_seconds(turn):
+                turn.timed_out = True
                 turn.cancel.set()
                 raise InterruptedError("turn exceeded its time limit")
 
@@ -288,8 +300,11 @@ class ConversationCoordinator:
                 if finalized:
                     logging.getLogger(__name__).exception("chat turn status write failed")
                     raise
-                cancelled = turn.cancel.is_set() or isinstance(exc, InterruptedError)
-                code = "interrupted" if cancelled else "failed"
+                timed_out = turn.timed_out
+                cancelled = not timed_out and (
+                    turn.cancel.is_set() or isinstance(exc, InterruptedError)
+                )
+                code = "deadline" if timed_out else ("cancelled" if cancelled else "failed")
                 partial = "".join(parts)
                 message_id, receipt = _store_reply(session, turn.mode, turn.turn_id, partial, code)
                 events = _snapshot_events(turn.backend)
@@ -311,7 +326,8 @@ class ConversationCoordinator:
                     turn.tokens.put("[PLAN_UPDATED]" + json.dumps(events["plan_changes"]))
                 if events.get("profile_proposals"):
                     turn.tokens.put("[PROFILE_PROPOSAL]" + json.dumps(events["profile_proposals"]))
-                turn.tokens.put(_notice_event(code, receipt, None if cancelled else str(exc)))
+                detail = None if (cancelled or timed_out) else str(exc)
+                turn.tokens.put(_notice_event(code, receipt, detail))
         finally:
             session.close()
             try:  # a row must never stay "running" once its worker is gone

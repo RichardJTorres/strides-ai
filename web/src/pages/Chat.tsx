@@ -6,6 +6,7 @@ import { handleChatAdmission } from "./chatAdmission";
 import { formatSyncFreshness } from "./syncFreshness";
 import { hrefFor } from "../nav";
 import NewRecordBanner from "../progress/NewRecordBanner";
+import Spinner from "../ui/Spinner";
 import ProposalCards, { type ProfileProposal } from "./profile/ProposalCards";
 import { PENDING_CHAT_DRAFT_KEY, takeActivityHandoff } from "./chatActivityHandoff";
 
@@ -90,6 +91,7 @@ const MessageList = memo(function MessageList({
   planChanges,
   profileProposals,
   streamingIndex,
+  stopping,
   highlightedId,
   hasOlderMessages,
   loadingOlder,
@@ -104,6 +106,7 @@ const MessageList = memo(function MessageList({
   planChanges: PlanChange[];
   profileProposals: ProfileProposal[];
   streamingIndex: number | null;
+  stopping: boolean;
   highlightedId: number | null;
   hasOlderMessages: boolean;
   loadingOlder: boolean;
@@ -193,11 +196,18 @@ const MessageList = memo(function MessageList({
                 }`}
               >
                 {i === streamingIndex && !m.content ? (
-                  <TypingIndicator />
+                  stopping ? (
+                    <p className="text-xs text-gray-400 italic py-1">Stopping…</p>
+                  ) : (
+                    <TypingIndicator />
+                  )
                 ) : (
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>
                     {m.content || (m.notice_text ? "" : "…")}
                   </ReactMarkdown>
+                )}
+                {i === streamingIndex && stopping && m.content && (
+                  <p className="mt-2 text-xs text-gray-400 italic">Stopping…</p>
                 )}
                 {i !== streamingIndex && <TurnNotice message={m} />}
                 {m.model && i !== streamingIndex && (
@@ -300,6 +310,7 @@ export default function Chat({ mode, theme, supportsAttachments, lastSyncAt, onS
   const [input, setInput] = useState("");
   const [sendError, setSendError] = useState("");
   const [streamingIndex, setStreamingIndex] = useState<number | null>(null);
+  const [stopping, setStopping] = useState(false);
   const [savedMemories, setSavedMemories] = useState<Memory[]>([]);
   const [planChanges, setPlanChanges] = useState<PlanChange[]>([]);
   const [profileProposals, setProfileProposals] = useState<ProfileProposal[]>([]);
@@ -329,6 +340,8 @@ export default function Chat({ mode, theme, supportsAttachments, lastSyncAt, onS
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const stopRequestedRef = useRef(false);
+  const pollNowRef = useRef<(() => void) | null>(null);
   const blobUrlsInMessagesRef = useRef<string[]>([]);
 
   // Closing the stream is safe: the server keeps generating and stores the reply, and the
@@ -366,6 +379,8 @@ export default function Chat({ mode, theme, supportsAttachments, lastSyncAt, onS
     setSavedMemories([]);
     setPlanChanges([]);
     setProfileProposals([]);
+    setStopping(false);
+    stopRequestedRef.current = false;
     setSearchOpen(false);
     sessionStorage.removeItem(SCROLL_KEY);
 
@@ -408,33 +423,85 @@ export default function Chat({ mode, theme, supportsAttachments, lastSyncAt, onS
   // Follow a reattached turn until it finishes, then show the stored reply and its events.
   useEffect(() => {
     if (!reattached) return;
-    const timer = setInterval(async () => {
-      const turn = await fetchActiveTurn(mode);
-      if (turn === undefined) return;
-      if (turn?.status === "running") {
-        setMessages((prev) =>
-          prev.map((m, i) => (i === prev.length - 1 ? { ...m, content: turn.partial_text } : m))
-        );
-        if (isNearBottom()) scrollToBottom();
-        return;
+    let cancelled = false;
+    let inFlight = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const schedule = () => {
+      if (cancelled) return;
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(poll, stopRequestedRef.current ? 200 : 1500);
+    };
+
+    const poll = async () => {
+      if (cancelled || inFlight) return;
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
       }
-      clearInterval(timer);
+      inFlight = true;
+      let finished = false;
       try {
-        const r = await fetch(`/api/history?limit=${PAGE_SIZE}&mode=${mode}`);
-        const { messages: msgs } = await r.json();
-        setMessages(msgs);
-      } catch {
-        // keep the partial text on screen
+        const turn = await fetchActiveTurn(mode);
+        if (cancelled) return;
+        if (turn === undefined) return;
+        if (turn?.status === "running") {
+          setMessages((prev) =>
+            prev.map((m, i) => (i === prev.length - 1 ? { ...m, content: turn.partial_text } : m))
+          );
+          if (isNearBottom()) scrollToBottom();
+          return;
+        }
+        finished = true;
+        try {
+          const r = await fetch(`/api/history?limit=${PAGE_SIZE}&mode=${mode}`);
+          const { messages: msgs } = await r.json();
+          if (!cancelled) setMessages(msgs);
+        } catch {
+          // keep the partial text on screen
+        }
+        if (cancelled) return;
+        if (turn) applyTurnEvents(turn.events);
+        setStreamingIndex(null);
+        setReattached(false);
+        setStopping(false);
+        stopRequestedRef.current = false;
+      } finally {
+        inFlight = false;
+        if (!finished && !cancelled) schedule();
       }
-      if (turn) applyTurnEvents(turn.events);
-      setStreamingIndex(null);
-      setReattached(false);
-    }, 1500);
-    return () => clearInterval(timer);
+    };
+
+    pollNowRef.current = () => {
+      if (inFlight) return;
+      poll();
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      pollNowRef.current = null;
+      if (timer !== null) clearTimeout(timer);
+    };
   }, [reattached, mode]);
 
-  function stop() {
-    fetch(`/api/chat/cancel?mode=${mode}`, { method: "POST" }).catch(() => {});
+  async function stop() {
+    if (stopping) return;
+    setStopping(true);
+    stopRequestedRef.current = true;
+    try {
+      const res = await fetch(`/api/chat/cancel?mode=${mode}`, { method: "POST" });
+      if (!res.ok && stopRequestedRef.current) {
+        stopRequestedRef.current = false;
+        setStopping(false);
+        return;
+      }
+      pollNowRef.current?.();
+    } catch {
+      if (stopRequestedRef.current) {
+        stopRequestedRef.current = false;
+        setStopping(false);
+      }
+    }
   }
 
   // Persist scroll position on every scroll
@@ -689,6 +756,8 @@ export default function Chat({ mode, theme, supportsAttachments, lastSyncAt, onS
     setInput("");
     let admitted = false;
     let handedOff = false;
+    stopRequestedRef.current = false;
+    setStopping(false);
 
     setSendError("");
     setSavedMemories([]);
@@ -740,6 +809,10 @@ export default function Chat({ mode, theme, supportsAttachments, lastSyncAt, onS
         setInput(text);
         setSendError(error);
       }, rejection)) return;
+      if (stopRequestedRef.current) {
+        // Stop was clicked before the server had registered the turn; cancel it now.
+        fetch(`/api/chat/cancel?mode=${mode}`, { method: "POST" }).catch(() => {});
+      }
       if (!res.body) throw new Error("Request failed");
 
       const reader = res.body.getReader();
@@ -838,7 +911,11 @@ export default function Chat({ mode, theme, supportsAttachments, lastSyncAt, onS
         )
       );
     } finally {
-      if (!handedOff) setStreamingIndex(null);
+      if (!handedOff) {
+        setStreamingIndex(null);
+        setStopping(false);
+        stopRequestedRef.current = false;
+      }
       scrollToBottom();
     }
   }
@@ -952,6 +1029,7 @@ export default function Chat({ mode, theme, supportsAttachments, lastSyncAt, onS
         planChanges={planChanges}
         profileProposals={profileProposals}
         streamingIndex={streamingIndex}
+        stopping={stopping}
         highlightedId={highlightedId}
         hasOlderMessages={hasOlderMessages}
         loadingOlder={loadingOlder}
@@ -1133,15 +1211,23 @@ export default function Chat({ mode, theme, supportsAttachments, lastSyncAt, onS
                 )}
               </div>
 
-            {/* Send button */}
+            {/* Send / Stop button */}
             <button
               onClick={streamingIndex !== null ? stop : send}
-              aria-label={streamingIndex !== null ? "Stop" : "Send"}
-              disabled={streamingIndex === null && !input.trim() && attachedFiles.length === 0 && attachedActivities.length === 0}
+              aria-label={streamingIndex !== null ? (stopping ? "Stopping…" : "Stop") : "Send"}
+              title={streamingIndex !== null ? (stopping ? "Stopping…" : "Stop generating") : "Send message"}
+              disabled={
+                stopping ||
+                (streamingIndex === null && !input.trim() && attachedFiles.length === 0 && attachedActivities.length === 0)
+              }
               className={`absolute right-2.5 bottom-2.5 w-8 h-8 rounded-xl ${theme.accentButton} text-white flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed transition-all`}
             >
               {streamingIndex !== null ? (
-                <span className="text-xs leading-none">■</span>
+                stopping ? (
+                  <Spinner className="w-3.5 h-3.5" />
+                ) : (
+                  <span className="text-xs leading-none">■</span>
+                )
               ) : (
                 <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
                   <path

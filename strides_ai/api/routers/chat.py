@@ -8,8 +8,9 @@ from typing import AsyncIterator
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from sqlmodel import Session
+from starlette.concurrency import run_in_threadpool
 
 from ...activity_context import build_activity_card
 from ...coach import build_system
@@ -119,7 +120,7 @@ async def chat(
     files: list[UploadFile] = File(default=[]),
     activity_ids: list[int] = Form(default=[]),
     session: Session = Depends(get_session),
-) -> StreamingResponse:
+) -> Response:
     coordinator: ConversationCoordinator = request.app.state.conversations
     turn = coordinator.acquire(mode)
     try:
@@ -182,7 +183,8 @@ async def chat(
                         base64.standard_b64decode(block["source"]["data"])
                     )
 
-        coordinator.start(
+        await run_in_threadpool(
+            coordinator.start,
             turn,
             system,
             llm_message,
@@ -190,6 +192,9 @@ async def chat(
             llm_blocks or None,
             on_admitted=persist_attachments,
         )
+    except InterruptedError:
+        coordinator.release(turn)
+        return JSONResponse({"detail": "Cancelled before starting."}, status_code=499)
     except BaseException:
         coordinator.release(turn)
         raise

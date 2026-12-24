@@ -490,13 +490,14 @@ def bounded_turn(method):
             self._budget.stop("limit", str(exc))
             return partial()
         except BaseException as exc:
-            if is_stall(exc) and not isinstance(exc, InterruptedError):
+            cancelled = isinstance(exc, InterruptedError) or (
+                getattr(self, "cancel_event", None) is not None and self.cancel_event.is_set()
+            )
+            if is_stall(exc) and not cancelled:
                 # The provider went quiet past its idle timeout: the turn ends as a deadline.
                 self._budget.stop("deadline", f"stalled: {type(exc).__name__}")
                 return partial()
-            self._budget.stop_reason = (
-                "cancelled" if isinstance(exc, InterruptedError) else "provider_error"
-            )
+            self._budget.stop_reason = "cancelled" if cancelled else "provider_error"
             status = getattr(exc, "status_code", getattr(exc, "code", None))
             record.set_stop(
                 self._budget.stop_reason,
