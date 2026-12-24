@@ -129,6 +129,8 @@ One deterministic view of load that the coach prompt, plan generation, the `upda
 
 All local data lives in `~/.strides_ai/` (`activities.db`, `token.json`, `uploads/`).
 
+Migration `025` removes HEVY activities after backing up affected databases. It clears race-result links to those deleted activities so the races remain editable; Strava activities and their race-result links are preserved.
+
 ### Coaching modes
 
 Separate system prompts and conversation history per mode (the profile is shared). Activities filtered by `sport_type`: `RUN_TYPES = {"Run", "TrailRun", "VirtualRun"}`, `CYCLE_TYPES = {"Ride", "VirtualRide", "GravelRide"}`. Hybrid shows all. Conversation history is also mode-scoped; the profile is not.

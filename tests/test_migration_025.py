@@ -5,6 +5,9 @@ from pathlib import Path
 import sqlalchemy as sa
 from alembic import command
 from alembic.config import Config
+from sqlmodel import Session
+
+from strides_ai.db import calendar as calendar_crud
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -87,3 +90,44 @@ def test_migration_025_backs_up_and_cleans_hevy_preserving_strava(tmp_path):
         cols = {c["name"] for c in inspector.get_columns("activities")}
         assert {"external_id", "exercises_json", "total_volume_kg", "total_sets"}.issubset(cols)
     engine.dispose()
+
+
+def test_migration_025_unlinks_hevy_race_results_and_keeps_races_editable(tmp_path):
+    db_path = tmp_path / "activities.db"
+    cfg = _alembic_cfg(db_path)
+    command.upgrade(cfg, "024")
+    engine = sa.create_engine(f"sqlite:///{db_path}")
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                sa.text(
+                    "INSERT INTO activities (id, date, sport_type, source) VALUES "
+                    "(-1001, '2026-06-01', 'WeightTraining', 'hevy'), "
+                    "(2002, '2026-06-01', 'WeightTraining', 'strava')"
+                )
+            )
+        with Session(engine) as session:
+            races = []
+            for activity_id in (-1001, 2002, None):
+                race = calendar_crud.create_entry(
+                    session,
+                    {"date": "2026-06-01", "kind": "race", "sport": "other", "title": "Race"},
+                )
+                calendar_crud.update_entry(session, race["id"], {"result_activity_id": activity_id})
+                races.append(race["id"])
+
+        command.upgrade(cfg, "025")
+
+        with Session(engine) as session:
+            for entry_id, expected_link in zip(races, (None, 2002, None)):
+                race = calendar_crud.get_entry(session, entry_id)
+                # The editor resubmits the stored result ID even for a title-only edit.
+                edited = calendar_crud.update_entry(
+                    session,
+                    entry_id,
+                    {"title": "Edited race", "result_activity_id": race["result_activity_id"]},
+                )
+                assert edited["title"] == "Edited race"
+                assert edited["result_activity_id"] == expected_link
+    finally:
+        engine.dispose()

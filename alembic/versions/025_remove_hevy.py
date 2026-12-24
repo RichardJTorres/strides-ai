@@ -2,7 +2,8 @@
 
 Writes a SQLite backup next to the database before mutating anything (aborts if backup fails),
 resets a stored ``mode='lifting'`` setting to ``'running'``, deletes rows with ``source='hevy'``
-(leaving Strava-recorded ``WeightTraining`` activities intact), drops ``exercise_templates``, and
+(clearing their race-result links and leaving Strava-recorded ``WeightTraining`` activities intact),
+drops ``exercise_templates``, and
 drops the four HEVY-only columns from ``activities``.
 """
 
@@ -90,6 +91,14 @@ def upgrade() -> None:
     if "activities" in tables:
         existing_cols = {c["name"] for c in inspector.get_columns("activities")}
         if "source" in existing_cols:
+            if "race_detail" in tables:
+                bind.execute(
+                    sa.text(
+                        "UPDATE race_detail SET result_activity_id = NULL "
+                        "WHERE result_activity_id IN ("
+                        "SELECT id FROM activities WHERE source = 'hevy')"
+                    )
+                )
             bind.execute(sa.text("DELETE FROM activities WHERE source = 'hevy'"))
         for col in _HEVY_COLUMNS:
             if col in existing_cols:
