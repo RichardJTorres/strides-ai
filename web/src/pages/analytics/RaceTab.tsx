@@ -176,7 +176,10 @@ export default function RaceTab({ mode, reloadNonce }: Props) {
               <select
                 aria-label="Target race or event"
                 value={race.entry_id}
-                onChange={(e) => setEntryId(Number(e.target.value))}
+                onChange={(e) => {
+                  setEntryId(Number(e.target.value));
+                  setBaselineId(null);
+                }}
                 className="bg-gray-800 border border-gray-700 text-gray-100 rounded-md px-2.5 py-1 focus:outline-none focus:border-gray-500"
               >
                 {data.race_options.map((r) => (

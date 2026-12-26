@@ -69,11 +69,12 @@ def test_race_without_distance_or_climbing_is_null_never_zero():
 
 
 def test_race_day_excluded_and_baseline_sport_and_title_inferred_from_linked_activity():
-    # Past race stored as sport="other" and title="Race", linked to a 50k TrailRun
-    past_race_act = _act(500, "2026-04-18", "TrailRun", 50_000.0, 2400.0, 35_000, name="Squak 50k")
+    # Past races stored as sport="other" and generic title="Race": sport & title inferred from
+    # linked activities. A cycling target must only see/compare against past cycling races,
+    # never a past trail run even if the run had a longer moving time.
+    past_run_act = _act(500, "2026-04-18", "TrailRun", 50_000.0, 2400.0, 35_000, name="Squak 50k")
     past_long_run = _act(501, "2025-12-21", "TrailRun", 25_000.0, 1200.0, 14_400, name="Long Trail")
-    # Shorter past race (before T-24) to ensure longest linked moving time wins default baseline
-    short_race_act = _act(600, "2026-08-24", "Ride", 87_000.0, 1100.0, 18_000, name="Gravel 55")
+    past_ride_act = _act(600, "2026-08-24", "Ride", 87_000.0, 1100.0, 18_000, name="Gravel 55")
 
     # Target race on 2027-03-13 (100 km, 2000 m), plus an activity ON race day that must be excluded
     build_ride = _act(700, "2026-11-10", "Ride", 60_000.0, 1000.0, 10_800, name="Big Ride")
@@ -92,29 +93,64 @@ def test_race_day_excluded_and_baseline_sport_and_title_inferred_from_linked_act
         _race(
             56,
             "2026-08-24",
-            "Gravel 55",
+            "Race",
             sport="other",
             dist_km=87.0,
             elev_m=1100.0,
             result_activity_id=600,
         ),
         _race(89, "2027-03-13", "Spring 100k", sport="ride", dist_km=100.0, elev_m=2000.0),
+        _race(90, "2027-05-01", "Trail 50k", sport="run", dist_km=50.0, elev_m=2200.0),
     ]
-    res = build_race_build(
-        [past_race_act, past_long_run, short_race_act, build_ride, race_day_ride],
+    acts = [past_run_act, past_long_run, past_ride_act, build_ride, race_day_ride]
+
+    # Cycling target -> only cycling baselines offered; defaults to Gravel 55 (not Squak 50k)
+    res_ride = build_race_build(
+        acts,
         plan,
         "hybrid",
         UnitSystem.METRIC,
         TODAY,
         date(2027, 3, 13),  # even if covered_through reaches race day, race day itself is excluded
     )
-    assert res.selected_race.entry_id == 89
-    assert res.selected_baseline is not None
-    assert res.selected_baseline.entry_id == 24
-    assert res.selected_baseline.title == "Squak 50k"
-    assert res.selected_baseline.sport == "run"
-    assert res.demand.distance.pct == 60  # 60 km, NOT 100 km from race day!
-    assert res.demand.elevation.pct == 50
+    assert res_ride.selected_race.entry_id == 89
+    assert [b.entry_id for b in res_ride.baseline_options] == [56]
+    assert res_ride.selected_baseline is not None
+    assert res_ride.selected_baseline.entry_id == 56
+    assert res_ride.selected_baseline.title == "Gravel 55"
+    assert res_ride.selected_baseline.sport == "ride"
+    assert res_ride.demand.distance.pct == 60  # 60 km, NOT 100 km from race day!
+    assert res_ride.demand.elevation.pct == 50
+
+    # Passing a cross-sport baseline_id (run race for ride target) is ignored
+    res_cross = build_race_build(
+        acts,
+        plan,
+        "hybrid",
+        UnitSystem.METRIC,
+        TODAY,
+        COVERED,
+        entry_id=89,
+        baseline_id=24,
+    )
+    assert res_cross.selected_baseline is None
+    assert res_cross.comparison is None
+
+    # Running target -> only running baselines offered; infers Squak 50k title & sport="run"
+    res_run = build_race_build(
+        acts,
+        plan,
+        "hybrid",
+        UnitSystem.METRIC,
+        TODAY,
+        COVERED,
+        entry_id=90,
+    )
+    assert [b.entry_id for b in res_run.baseline_options] == [24]
+    assert res_run.selected_baseline is not None
+    assert res_run.selected_baseline.entry_id == 24
+    assert res_run.selected_baseline.title == "Squak 50k"
+    assert res_run.selected_baseline.sport == "run"
 
 
 def test_planned_only_weeks_structured_duration_unscored_and_unsynced_gaps():

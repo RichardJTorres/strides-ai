@@ -139,6 +139,16 @@ def _sport_types_for_race(sport: Literal["run", "ride", "other"]) -> frozenset[s
     return CARDIO_TYPES
 
 
+def _baseline_sport_matches(
+    target_sport: Literal["run", "ride", "other"],
+    candidate_sport: Literal["run", "ride", "other"],
+) -> bool:
+    """Only compare past builds of the same sport when the target race has a known sport."""
+    if target_sport in ("run", "ride"):
+        return candidate_sport == target_sport
+    return True
+
+
 def _finite_pos(val: object) -> Optional[float]:
     if (
         isinstance(val, (int, float))
@@ -326,7 +336,6 @@ def build_race_build(
     )
 
     race_options = [_to_option(p, act_by_id, units) for p in upcoming_entries]
-    baseline_options = [_to_option(p, act_by_id, units) for p in past_entries]
 
     # Select target race
     selected_entry: Optional[dict] = None
@@ -344,34 +353,34 @@ def build_race_build(
             mode=mode,
             unit_system=units.value,
             race_options=race_options,
-            baseline_options=baseline_options,
+            baseline_options=[],
             methodology=methodology,
         )
 
     selected_opt = _to_option(selected_entry, act_by_id, units)
+    compatible_past = [
+        p
+        for p in past_entries
+        if p.get("id") != selected_entry.get("id")
+        and _baseline_sport_matches(selected_opt.sport, _resolve_sport(p, act_by_id))
+    ]
+    baseline_options = [_to_option(p, act_by_id, units) for p in compatible_past]
     race_date = parse_day(selected_entry["date"])
     assert race_date is not None
     race_monday = monday_of(race_date)
     t24_monday = race_monday - timedelta(weeks=BUILD_WEEKS)
     days_to_race = (race_date - today).days
 
-    # Select past baseline
+    # Select past baseline (same sport as target race)
     baseline_entry: Optional[dict] = None
     if baseline_id == 0:
         baseline_entry = None
     elif baseline_id is not None:
-        baseline_entry = next(
-            (
-                p
-                for p in race_entries
-                if p.get("id") == baseline_id and p.get("id") != selected_entry.get("id")
-            ),
-            None,
-        )
+        baseline_entry = next((p for p in compatible_past if p.get("id") == baseline_id), None)
     else:
-        # Default baseline = past race whose linked result has the longest moving time.
+        # Default baseline = same-sport past race whose linked result has the longest moving time.
         linked_past = []
-        for p in past_entries:
+        for p in compatible_past:
             if p.get("kind") != "race":
                 continue
             lid = p.get("result_activity_id")
@@ -385,7 +394,7 @@ def build_race_build(
         else:
             past_races = [
                 p
-                for p in past_entries
+                for p in compatible_past
                 if p.get("kind") == "race" and _finite_pos(p.get("distance_km"))
             ]
             baseline_entry = past_races[0] if past_races else None
