@@ -19,6 +19,7 @@ from .db.models import CYCLE_TYPES, RUN_TYPES
 from .dates import fmt_day
 from .decoupling import gate_decoupling, gate_efficiency
 from .readiness import rpe_short
+from .recording_quality import gate_duration
 from .units import (
     DEFAULT_UNIT_SYSTEM,
     Quantity,
@@ -221,6 +222,7 @@ def _format_duration(seconds: int | None) -> str:
 
 
 def _running_log_row(r: dict, units: UnitSystem = DEFAULT_UNIT_SYSTEM) -> str:
+    r = gate_duration(r)
     dist = _num(r["distance_m"] or 0, Quantity.DISTANCE, units, 2)
     analysis = _analysis_columns(r, units)
     return (
@@ -240,6 +242,7 @@ def _running_log_row(r: dict, units: UnitSystem = DEFAULT_UNIT_SYSTEM) -> str:
 
 
 def _cycling_log_row(r: dict, units: UnitSystem = DEFAULT_UNIT_SYSTEM) -> str:
+    r = gate_duration(r)
     dist = _num(r["distance_m"] or 0, Quantity.DISTANCE, units, 2)
     analysis = _analysis_columns(r, units)
     return (
@@ -259,6 +262,7 @@ def _cycling_log_row(r: dict, units: UnitSystem = DEFAULT_UNIT_SYSTEM) -> str:
 
 
 def _hybrid_log_row(r: dict, units: UnitSystem = DEFAULT_UNIT_SYSTEM) -> str:
+    r = gate_duration(r)
     dist = _num(r["distance_m"] or 0, Quantity.DISTANCE, units, 2)
     sport = r["sport_type"] or ""
     is_run = sport in RUN_TYPES

@@ -10,6 +10,7 @@ from .memory_context import NOTES_HEADER, split_memories
 from .modes import MODES
 from .coaching_principles import planning_principles
 from .readiness import BASELINE_DAYS, PROMPT_WINDOW_DAYS, render_readiness_for_prompt
+from .recording_quality import gate_duration
 from .training_state import build_training_state, render_for_prompt
 from .workout_structure import render_text, structure_from_json
 from .dates import days_away, fmt_day, local_stamp, week_bounds
@@ -194,14 +195,12 @@ def _training_state_section(
     parts = [
         render_for_prompt(state, units),
         _digest_flags(rows, plan_rows, prefs, mode, units, today, state, activities),
-        _dashboard_readout(rows, plan_rows, prefs, mode, units, today, activities),
     ]
     return "\n\n".join(p for p in parts if p)
 
 
 def _digest_flags(rows, plan_rows, prefs, mode, units, today, state, all_rows) -> str:
-    """The Analytics digest's rule-based flags. They are deterministic (no LLM), so unlike the
-    dashboard readout below they are always current and never depend on a cached report."""
+    """Deterministic rule-based flags computed from the training digest (no LLM)."""
     from .insights import build_digest
 
     digest = build_digest(
@@ -216,30 +215,8 @@ def _digest_flags(rows, plan_rows, prefs, mode, units, today, state, all_rows) -
     )
     if not digest["flags"]:
         return ""
-    lines = ["Flags (rule-based, from the last 4 weeks vs the prior 8; shown on Analytics):"]
+    lines = ["Flags (rule-based, from the last 4 weeks vs the prior 8):"]
     lines += [f"  - ({f['severity']}) {f['text']}" for f in digest["flags"]]
-    return "\n".join(lines)
-
-
-def _dashboard_readout(rows, plan_rows, prefs, mode, units, today, all_rows) -> str:
-    """The athlete's Analytics insights card, when it is still fresh, so the coach and the
-    dashboard give consistent advice. Stale or missing readouts are omitted, never guessed."""
-    import json
-
-    from .insights import digest_fingerprint
-
-    raw = db.get_setting(f"charts_insights:{mode}:{UnitSystem.parse(units).value}")
-    try:
-        cached = json.loads(raw) if raw else None
-    except json.JSONDecodeError:
-        return ""
-    if not cached or cached.get("fingerprint") != digest_fingerprint(
-        rows, mode, units, today, plan_rows, prefs, all_rows
-    ):
-        return ""
-    report = cached.get("report") or {}
-    lines = [f"Dashboard readout (status: {report.get('status')}): {report.get('headline', '')}"]
-    lines += [f"  - Recommended: {r['action']}" for r in report.get("recommendations", [])]
     return "\n".join(lines)
 
 
@@ -767,7 +744,7 @@ def older_activity_summary(
             period = "month " + day.strftime("%Y-%m")
         else:
             period = "earlier (coarsened)"
-        buckets[(period, kind)].append((day, a))
+        buckets[(period, kind)].append((day, gate_duration(a)))
     if not buckets and not unknown:
         return ""
     lines = [

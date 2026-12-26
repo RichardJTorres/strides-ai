@@ -30,9 +30,12 @@ the cloud, or any model you run locally with Ollama.
   cardiac decoupling and an efficiency score (both only where meaningful), and climbing ratio,
   plus a short rule-based summary. Add notes (and RPE on Today), or run a **Deep Dive** for a
   full LLM write-up of one session.
-- **Analytics.** Charts for weekly volume, fitness and fatigue (CTL/ATL) and performance, an AI
-  **Insights** readout of the last four weeks, and a **Progress** view with your plan streak,
-  personal records and month-by-month **Long-term progression**.
+- **Analytics.** A minimal, deterministic single-page view (no LLM): 26 or 52 weeks of
+  intensity-stacked hours or climbing vs last year and your 42-day average, conditional **Race
+  build** tracking whenever an upcoming race/event is on your calendar (demand vs longest sessions
+  and weekly hours vs a past build), and your plan streak, personal records and month-by-month
+  **Long-term progression**. Includes a data freshness header, quick sync, and automatic exclusion
+  of unpaused slow ride recordings from time totals.
 - **Athlete profile and memories.** One profile (goals, availability, injuries, max HR,
   per-sport background) is shared by every mode. The coach saves facts it learns as
   **memories**, which you can edit, date or delete. It can also propose profile edits, and
@@ -123,9 +126,9 @@ All configuration is in `.env`. See [`.env.example`](.env.example) for a comment
 | **Ollama** | No key. Run Ollama and pull a model that supports tool calling (for example `llama3.1` or `qwen2.5`). Small local models follow coaching instructions and tool calls much less reliably than the cloud models. |
 
 At startup the server checks that the key for `PROVIDER` is set (Ollama needs none). Every AI
-feature (chat, plan generation, deep dives, Insights, route checks, nutrition advice) uses the
-provider and model selected in Settings. Image and file attachments in chat need Claude.
-Attaching an activity works with every provider.
+feature (chat, plan generation, deep dives, route checks, nutrition advice, "What if" coach
+verdicts) uses the provider and model selected in Settings. Image and file attachments in chat
+need Claude. Attaching an activity works with every provider.
 
 ## Your data
 
@@ -156,11 +159,12 @@ strides_ai/
    │      └── tools: save_memory, update_profile, update_training_plan
    │                 + read-only lookups (lookup_tools.py)
    ├── sources/                       Strava and route providers
-   ├── analysis.py                    per-activity metrics, deep dives
+   ├── analysis.py, recording_quality.py  per-activity metrics, deep dives, bad-recording duration gate
+   ├── analytics/                     deterministic History, Race build, coverage
    ├── training_state.py              load (CTL/ATL), ramp, off weeks, capacity
    ├── coaching_principles.py         how the coach builds a block
    ├── compliance.py, progress.py     plan vs. actual, streak, records
-   ├── insights.py, plan_generation.py, what_if.py
+   ├── insights.py, plan_generation.py, what_if.py  coach digest flags, plan generation, "What if"
    └── db/                            SQLModel + Alembic, SQLite in ~/.strides_ai
 ```
 
@@ -185,16 +189,16 @@ budgeting, the turn record and the usage log.
 
 ```
 strides_ai/          Python package (FastAPI app, backends, analysis, db)
-  api/routers/       HTTP endpoints by area (chat, calendar, activities, charts, …)
+  api/routers/       HTTP endpoints by area (chat, calendar, activities, analytics, …)
   backends/          LLM provider adapters, model capability lookup, pricing
   db/                SQLModel models and data-access modules
-  analytics/         chart datasets
+  analytics/         History, Race build, coverage
   sources/           Strava, RideWithGPS / Strava routes
 alembic/             database migrations (run automatically on startup)
 web/src/             React frontend
-  pages/             one folder or file per tab (today/, calendar/, profile/, charts/, Chat.tsx, …)
-  ui/                shared components (Button, Modal, states, theme, api helpers)
-  charts/, progress/ Analytics and streak/record components
+  pages/             one folder or file per tab (today/, calendar/, profile/, analytics/, Chat.tsx, …)
+  ui/                shared components (Button, Modal, Toggle, states, theme, api helpers)
+  charts/, progress/ shared chart tokens/cards and streak/record/progression components
 scripts/             context_report.py, replay_chat.py (developer tools)
 tests/               pytest suite and shared fixtures
 docs/                user guides and feature specs

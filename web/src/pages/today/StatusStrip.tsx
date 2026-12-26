@@ -125,7 +125,7 @@ export default function StatusStrip({ trainingState, nextRace, progress }: Props
 
       {/* Plan Streak */}
       <a
-        href={hrefFor("analytics", "progress")}
+        href={hrefFor("analytics")}
         className="rounded-xl border border-gray-800 bg-gray-900 p-4 hover:border-gray-700 transition-colors flex flex-col justify-between"
       >
         <div className="flex items-center justify-between gap-2">

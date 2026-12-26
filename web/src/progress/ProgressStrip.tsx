@@ -17,7 +17,7 @@ export default function ProgressStrip({ progress }: { progress: Progress }) {
   return (
     <div className="px-4 py-2 border-b border-gray-800 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
       <a
-        href={hrefFor("analytics", "progress")}
+        href={hrefFor("analytics")}
         className="flex items-baseline gap-1.5 hover:underline"
         title={`A week counts when you miss at most ${streak.max_misses} planned workout. Best: ${streak.best_weeks} week${streak.best_weeks === 1 ? "" : "s"}.`}
       >

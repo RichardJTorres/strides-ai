@@ -1,7 +1,7 @@
 """Tests for the /calendar/compliance router — response shape, validation, and a cross-check
 against calling strides_ai.compliance directly, guaranteeing no transcription drift between the
 dataclass and the hand-built response dict. Calls the route handler function directly
-(bypassing TestClient/app lifespan), the same convention tests/test_charts_router.py uses."""
+(bypassing TestClient/app lifespan), the same convention tests/test_analytics_router.py uses."""
 
 from datetime import date, timedelta
 

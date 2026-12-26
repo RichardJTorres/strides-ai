@@ -10,7 +10,7 @@ running, your activities are synced and your profile has at least a goal and you
 4. [Add your races](#4-add-your-races)
 5. [Build a training plan](#5-build-a-training-plan)
 6. [Work with the calendar day to day](#6-work-with-the-calendar-day-to-day)
-7. [Track progress: compliance, load, streaks and Insights](#7-track-progress)
+7. [Track progress: Analytics, compliance and streaks](#7-track-progress)
 8. [Manage what the coach remembers](#8-manage-what-the-coach-remembers)
 9. [A weekly routine](#9-a-weekly-routine)
 
@@ -26,7 +26,7 @@ The sidebar has these tabs (on a phone, the bottom bar shows **Today**, **Coach*
 | **Today** | Your landing dashboard: today's plan (with inline nutrition, route check and `.zwo` export), next race countdown, training load and streak, most recent activity (with inline RPE and notes), and coach prompt starters. |
 | **Coach** | Chat with your coach. Each mode has its own conversation. |
 | **Activities** | Your synced activities with computed metrics, notes and Deep Dives. |
-| **Analytics** | **Insights**, **Progress** (streak, records and monthly progression), **Training Load** and **Performance** charts. |
+| **Analytics** | A single-page view of your weekly hours and climbing vs last year, conditional race-build tracking when a race is scheduled, plus your plan streak, personal records and long-term progression. |
 | **Calendar** | Your plan: workouts, races, events, rest days, travel and other entries, compared with what you actually did. |
 | **Profile** | Your athlete profile, shared by every mode. |
 | **Memories** | Facts the coach has saved about you. |
@@ -299,39 +299,34 @@ and link the activity under **Race result**.
 
 ## 7. Track progress
 
-### Compliance and streak
+Open **Analytics**. At the top sits a header showing the date your data is covered through (with a
+**Sync** button whenever it is behind today) and, if any unpaused slow outdoor rides were excluded
+from time totals, a collapsed list linking to them. Everything on the page is computed directly
+from your data — no LLM runs here. Every section has an **Ask coach about this** button that drafts
+its computed summary into chat (without sending it) and a collapsed **How this is calculated** note
+explaining the rules and limits.
 
-- A planned workout counts as **completed** when a matching activity is on the same day, and
-  as **shortened** when that activity was noticeably shorter than planned.
-- A **week is hit** when you completed at least one scored workout and missed at most one.
-  Weeks with nothing scored pause the streak rather than end it. More than two paused weeks in a
-  row end it. The current week never counts until it's over.
-- **Analytics → Progress** shows your current and best streak, how this week is going, personal
-  records per sport (starting once a sport has 6 activities over 28 days), and **Long-term
-  progression**: month-by-month hours alongside your longest or biggest-climb session over 2 or 5
-  years, with a table view and **Ask coach about this**.
-
-### Insights
-
-**Analytics → Insights**:
-
-1. Click **Generate insights**. It takes 10–20 seconds.
-2. You get a status (*Building*, *Maintaining*, *Peaking*, *Overreaching*, *Recovering*,
-   *Detraining*, or *Not enough data*), a headline, **Findings** that cite specific numbers, and **Do next**
-   recommendations.
-3. Click **Plan this with coach** next to a recommendation to open the chat with a drafted
-   request. It isn't sent until you send it.
-
-The numbers are calculated by the app: the last 4 complete weeks against the 8 before them.
-The model only interprets them. The readout is saved and marked stale when new activities
-arrive or a new week starts. **Refresh** regenerates it.
-
-### Charts
-
-**Training Load** has weekly volume, CTL/ATL and climbing. **Performance** (split into **Run
-Performance** and **Ride Performance** in Hybrid mode) shows pace/speed, heart-rate, cadence and
-climbing trends, plus aerobic efficiency for non-hilly runs (efficiency is omitted for rides).
-Use the date filter to change the window.
+- **Weekly hours and climbing ("How much have I been doing?").** 26 or 52 Monday–Sunday weeks
+  stacked by Easy (Z1–Z2), Moderate (Z3), Hard (Z4–Z5), and No heart rate (never counted as easy),
+  overlaid with your 42-day average and the same week last year. Toggle to **Climbing** to inspect
+  weekly elevation gain. Weeks after your last sync stay blank rather than dropping to zero. Three
+  summary lines cover your last 4 full weeks vs last year, year-to-date hours vs last year, and
+  your last-12-week intensity mix (including indoor vs outdoor easy share).
+- **Race build (shown when an upcoming race or event is on your calendar).** Compares your longest
+  single session and biggest single-session climb since T-24 Monday (excluding race day) against
+  the race's distance and climbing on the calendar, plus the biggest session still planned (unset
+  calendar targets read "not set on the calendar" instead of 0%). Below it, weekly logged and
+  remaining planned hours from T-24 to race week are plotted against a past race build (switch
+  target or comparison race with the selectors).
+- **Plan streak, Personal records, and Long-term progression.**
+  - A planned workout counts as **completed** when a matching activity is on the same day, and as
+    **shortened** when that activity was noticeably shorter than planned.
+  - A **week is hit** when you completed at least one scored workout and missed at most one. Weeks
+    with nothing scored pause the streak; more than two paused weeks in a row end it. The current
+    week never counts until it's over.
+  - **Personal records** appear per sport once it has 6 activities over 28 days. **Long-term
+    progression** shows month-by-month hours alongside your longest or biggest-climb session over
+    2 or 5 years, with a table view and **Ask coach about this**.
 
 ---
 
@@ -366,7 +361,7 @@ A routine that gets the most out of the app:
    Notes**, and run a Deep Dive for key sessions.
 2. **End of the week:** click the week's totals box → **Ask coach about this week**. Discuss
    what went well and what to change.
-3. **Every few weeks:** check **Analytics → Insights** and act on a recommendation with
-   **Plan this with coach**.
+3. **Every few weeks:** check **Analytics** and use **Ask coach about this** on any trend you want
+   to discuss.
 4. **Before each new block:** update your goals in **Profile**, check your races and blocked
    days, then generate the next block.

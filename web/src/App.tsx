@@ -12,7 +12,7 @@ import { navigate, parseHash, type Route, type Tab } from "./nav";
 import { LoadingState } from "./ui/states";
 import { ThemeProvider, THEMES, type Mode } from "./ui/theme";
 
-const Charts = lazy(() => import("./pages/Charts"));
+const Analytics = lazy(() => import("./pages/analytics/AnalyticsPage"));
 
 // Re-exported so pages can keep importing the theme types from the app root.
 export { THEMES, type Mode, type ThemeConfig } from "./ui/theme";
@@ -270,7 +270,7 @@ export default function App() {
         )}
         {tab === "analytics" && (
           <Suspense fallback={<div role="status" className="p-6 text-gray-400">Loading analytics…</div>}>
-            <Charts mode={mode} theme={theme} routeParam={route.param} />
+            <Analytics mode={mode} routeParam={route.param} onSynced={refreshStatus} />
           </Suspense>
         )}
         {tab === "calendar" && <Calendar routeParam={route.param} />}

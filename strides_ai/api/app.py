@@ -18,8 +18,8 @@ from .security import CrossSiteGuard
 from .routers import (
     activities,
     analysis,
+    analytics,
     calendar,
-    charts,
     chat,
     history,
     memories,
@@ -79,7 +79,7 @@ app.include_router(strava_auth.router, prefix="/api")
 app.include_router(settings.router, prefix="/api")
 app.include_router(chat.router, prefix="/api")
 app.include_router(activities.router, prefix="/api")
-app.include_router(charts.router, prefix="/api")
+app.include_router(analytics.router, prefix="/api")
 app.include_router(memories.router, prefix="/api")
 app.include_router(profile.router, prefix="/api")
 app.include_router(sync.router, prefix="/api")

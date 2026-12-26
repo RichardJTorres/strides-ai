@@ -37,8 +37,14 @@ function RecordRow({ record: r }: { record: ProgressRecord }) {
 /**
  * The plan streak, personal records and long-term progression for the mode's sports.
  */
-export default function ProgressCard({ mode }: { mode: string }) {
-  const { data, loading, error, reload } = useProgress();
+export default function ProgressCard({
+  mode,
+  refreshKey,
+}: {
+  mode: string;
+  refreshKey?: number;
+}) {
+  const { data, loading, error, reload } = useProgress(refreshKey);
   if (error) return <ErrorState message={`Couldn't load your progress: ${error}`} onRetry={reload} />;
   if (!data) return loading ? <LoadingState /> : null;
 
@@ -110,7 +116,7 @@ export default function ProgressCard({ mode }: { mode: string }) {
       </section>
 
       {/* Keyed by mode: the card's sport choice belongs to the mode it was made in. */}
-      <ProgressionCard key={mode} sports={sports} />
+      <ProgressionCard key={mode} sports={sports} refreshKey={refreshKey} />
     </div>
   );
 }

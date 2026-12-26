@@ -7,7 +7,7 @@ import pytest
 from strides_ai import db
 from strides_ai.backends.base import _plan_ops
 from strides_ai.coach import entry_summary
-from strides_ai.insights import build_digest, build_insights_prompt
+from strides_ai.insights import build_digest
 from strides_ai.lookup_tools import calendar_range
 from strides_ai.training_state import (
     apply_changes,
@@ -145,8 +145,6 @@ def test_insights_uses_the_same_ramp_rule_as_the_coach():
     digest = build_digest(rows, "running", UNITS, TODAY)
     ramp = next(m for m in digest["metrics"] if m["id"] == "volume.ramp")
     assert (ramp["baseline"], ramp["delta_pct"], ramp["flags"]) == (10.0, 0.0, [])
-    prompt = build_insights_prompt(digest)
-    assert "8-week median" not in prompt and "4-week average" not in prompt
 
 
 def test_decoupling_readouts_do_not_infer_fitness_from_passing_filters():
