@@ -145,6 +145,9 @@ The first sync downloads your **whole** Strava history, then fetches the detaile
 - **Climbing ratio**, **cadence** and an **efficiency score** (like decoupling, efficiency is
   shown as `n/a` for rides and hilly runs)
 - A short rule-based **summary**, generated without an LLM call, so it costs nothing
+- Outdoor rides recorded without pauses (`moving_time == elapsed_time` at under 5.6 mph / 2.5 m/s)
+  are automatically left out of time and load totals (distance and climbing still count) and listed
+  in the Analytics header.
 
 With a large history, the first sync can take several minutes and will probably hit Strava's
 API rate limit. Strava allows only a limited number of requests per 15 minutes and per day.
@@ -162,7 +165,7 @@ Open **Settings** (bottom of the sidebar).
 
 | Setting | What to choose |
 |---|---|
-| **Mode** | *Running*, *Cycling*, or *Hybrid* (running and cycling together). The mode chooses which activities the coach and the Analytics tabs focus on, and which discipline sections of your profile the coach reads in full. Each mode has its own chat history. Your profile, calendar and memories are shared by every mode. |
+| **Mode** | *Running*, *Cycling*, or *Hybrid* (running and cycling together). The mode chooses which activities the coach and the Analytics page focus on, and which discipline sections of your profile the coach reads in full. Each mode has its own chat history. Your profile, calendar and memories are shared by every mode. |
 | **Units** | *Metric* or *Imperial*. You can change it at any time: data is stored once and converted for display. |
 | **Calendar Week Start** | *Monday* or *Sunday*. This only changes how the calendar is drawn. Training weeks, streaks and ramp are always counted Monday to Sunday. |
 | **Coach Voice** | *Default*, *Supportive*, *Technical*, *Beginner Friendly* and others, or *Custom* to write your own instruction. It applies to every mode. |
@@ -200,8 +203,9 @@ Each section saves on its own. Races don't belong in the profile: add them to th
 The app does not sync on its own. Sync whenever you want the coach to see your latest
 sessions:
 
-- **Today → Sync now** or **Activities → Sync Activities** fetches new activities from Strava.
-  It stops at the first activity it already has, so it is quick.
+- **Today → Sync now**, **Activities → Sync Activities**, or the **Sync** button in the
+  **Analytics** header (shown whenever your data is behind today) fetches new activities from
+  Strava. It stops at the first activity it already has, so it is quick.
 - The chat's activity picker (the ⚡ *Attach an activity's stats and analysis* button) has a
   **Sync now** button that does the same.
 - **Settings → Strava Sync → Full Sync** fetches your whole history again. Use it to pick up

@@ -1,20 +1,15 @@
 """Typed models for the analytics layer.
 
 CardioAnalyticsActivity is the source-independent analytics INPUT — normalized ingestion fields
-(shared with activity_types.CardioActivity) plus derived analysis-pipeline fields, and nothing
-persistence-specific (no id, raw_json, analysis_status, created_at, ...).
-
-ChartDataset (a discriminated union) is the analytics OUTPUT and the API contract at the same
-time — there is no separate conversion step between "what cardio.py computes" and "what the
-router returns."
+plus derived analysis-pipeline fields, and nothing persistence-specific.
 """
 
 from dataclasses import dataclass
 from datetime import date
 from enum import Enum
-from typing import Annotated, Literal, Optional, Union
+from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from ..activity_types import SportType
 
@@ -57,23 +52,11 @@ class ChartDatasetBase(BaseModel):
     count_unit: Literal["activities", "weeks"] = "activities"
 
 
-class WeeklyBarPoint(BaseModel):
-    week: str
-    value: float
-    rolling_avg: float
-    is_current: bool
-
-
-class WeeklyBarDataset(ChartDatasetBase):
-    chart_type: Literal["weekly_bar"] = "weekly_bar"
-    data: list[WeeklyBarPoint]
-
-
 class AtlCtlPoint(BaseModel):
     date: str
     atl: float
     ctl: float
-    ratio: Optional[float]
+    ratio: Optional[float] = None
 
 
 class AtlCtlDataset(ChartDatasetBase):
@@ -87,7 +70,7 @@ class ScatterPoint(BaseModel):
     name: str
     hr: float
     pace_s: float
-    ul: str  # unit label ("mi"/"km") — tooltip appends it to a formatted pace
+    ul: str
 
 
 class RollingAvgPoint(BaseModel):
@@ -123,15 +106,3 @@ class StackedBarDataset(ChartDatasetBase):
     chart_type: Literal["stacked_bar"] = "stacked_bar"
     data: list[StackedBarPoint]
     categories: list[str]
-
-
-ChartDataset = Annotated[
-    Union[
-        WeeklyBarDataset,
-        AtlCtlDataset,
-        ScatterTrendDataset,
-        TimeSeriesDataset,
-        StackedBarDataset,
-    ],
-    Field(discriminator="chart_type"),
-]

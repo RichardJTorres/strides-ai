@@ -164,15 +164,24 @@ def test_settings_put_invalid_unit_system_is_400(tmp_db):
     assert exc_info.value.status_code == 400
 
 
-def test_charts_default_to_unit_setting(tmp_db):
+def test_analytics_default_to_unit_setting(tmp_db):
     from strides_ai import db
-    from strides_ai.api.routers.charts import charts
+    from strides_ai.api.routers.analytics import (
+        analytics_history,
+        analytics_race,
+    )
 
     db.set_setting("unit_system", "imperial")
-    assert _settings_call(charts, unit=None, mode="running", units=I)["unit"] == "miles"
-    assert _settings_call(charts, unit=None, mode="running", units=M)["unit"] == "km"
-    # An explicit ?unit= still wins.
-    assert _settings_call(charts, unit="km", mode="running", units=I)["unit"] == "km"
+    assert _settings_call(analytics_race, mode="running", units=I)["unit_system"] == "imperial"
+    assert _settings_call(analytics_race, mode="running", units=M)["unit_system"] == "metric"
+    assert (
+        _settings_call(analytics_history, mode="running", weeks=26, units=I)["unit_system"]
+        == "imperial"
+    )
+    assert (
+        _settings_call(analytics_history, mode="running", weeks=26, units=M)["unit_system"]
+        == "metric"
+    )
 
 
 # ── Migration 011 ───────────────────────────────────────────────────────────────

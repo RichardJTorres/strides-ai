@@ -1,5 +1,5 @@
 """The week_start display setting: defaults to Monday, persists, rejects unknown values.
-Calls the route handlers directly with an explicit session (see test_charts_router.py)."""
+Calls the route handlers directly with an explicit session (see test_analytics_router.py)."""
 
 import pytest
 from fastapi import HTTPException

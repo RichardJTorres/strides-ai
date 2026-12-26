@@ -16,6 +16,7 @@ import json
 import math
 from datetime import date
 
+from ..recording_quality import gate_duration
 from .adapters import _hr_zone_pct
 from .aggregation import monday_of, week_range
 
@@ -64,6 +65,7 @@ def weekly_intensity(rows: list[dict], today: date) -> dict:
     """Mode-filtered activity rows -> weekly actual stress, distribution and coverage."""
     buckets = {}
     for row in rows:
+        row = gate_duration(row)
         try:
             day = date.fromisoformat(row.get("date"))
         except (TypeError, ValueError):

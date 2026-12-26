@@ -5,7 +5,7 @@ from datetime import date
 
 from strides_ai.activity_types import SportType
 from strides_ai.analytics.adapters import to_cardio_analytics
-from strides_ai.analytics.cardio import compute_cadence_trend, compute_cardiac_decoupling_trend
+from strides_ai.analytics.cardio import compute_atl_ctl, compute_cardiac_decoupling_trend
 
 TODAY = date(2026, 6, 1)
 
@@ -107,14 +107,8 @@ def test_source_independence_identical_normalized_inputs_same_results():
     other_decoupling = compute_cardiac_decoupling_trend(other_activities, "miles", TODAY)
     assert [p.value for p in strava_decoupling.data] == [p.value for p in other_decoupling.data]
 
-    strava_cadence = compute_cadence_trend(strava_activities, "miles", TODAY)
-    other_cadence = compute_cadence_trend(other_activities, "miles", TODAY)
-    assert [p.value for p in strava_cadence.data] == [p.value for p in other_cadence.data]
-
 
 def test_invalid_base_metrics_are_unavailable_and_serialize_safely():
-    from strides_ai.analytics.composition import get_chart_datasets
-
     row = make_row(
         distance_m=math.nan,
         moving_time_s=math.inf,
@@ -126,9 +120,9 @@ def test_invalid_base_metrics_are_unavailable_and_serialize_safely():
     assert activity.moving_time_s is None
     assert activity.elevation_gain_m is None
     assert activity.avg_pace_s_per_km is None
-    for dataset in get_chart_datasets([row] * 10, "running", "km", TODAY):
-        assert "NaN" not in dataset.model_dump_json()
-        assert "Infinity" not in dataset.model_dump_json()
+    ds = compute_atl_ctl(to_cardio_analytics([row] * 10), "km", TODAY)
+    assert "NaN" not in ds.model_dump_json()
+    assert "Infinity" not in ds.model_dump_json()
 
 
 def test_out_of_range_or_inconsistent_zone_percentages_are_unavailable():

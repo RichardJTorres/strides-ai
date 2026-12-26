@@ -1,28 +1,19 @@
-"""Pure cardio metric functions: list[CardioAnalyticsActivity] -> ChartDataset.
+"""Pure cardio metric functions used by training_state, history, and the coach's digest flags.
 
-No DB access, provider parsing, or UI colors. Sport groupings come from the canonical taxonomy.
-
-Every function takes `today: date` explicitly — never calls date.today() itself — so results are
-fully deterministic in tests.
+No DB access, provider parsing, or UI colors. Every function takes `today: date` explicitly —
+never calls date.today() itself — so results are fully deterministic in tests.
 """
 
 import math
 from collections import defaultdict
 from datetime import date, timedelta
 
-from ..activity_types import CYCLE_TYPES, RUN_TYPES
 from ..decoupling import efficiency_validity
 from .aggregation import (
     monday_of,
     pace_fade_to_unit,
-    to_distance_unit,
-    to_elevation_unit,
-    to_hours,
     to_pace_unit,
     trailing_date_rolling_avg,
-    trailing_weekly_ratio_rolling_avg,
-    trailing_weekly_rolling_avg,
-    week_range,
 )
 from .models import (
     AtlCtlDataset,
@@ -36,11 +27,8 @@ from .models import (
     TimeSeriesDataset,
     TimeSeriesPoint,
     UnavailableReason,
-    WeeklyBarDataset,
-    WeeklyBarPoint,
 )
 
-WEEKLY_ROLLING_WINDOW = 4
 LOAD_UNIT = "h"  # ATL/CTL are hours of moving time per day, whatever the display unit system
 ATL_TIME_CONSTANT_DAYS = 7
 CTL_TIME_CONSTANT_DAYS = 42
@@ -56,10 +44,6 @@ def _unit_label(unit: str) -> str:
     return "mi" if unit == "miles" else "km"
 
 
-def _elevation_unit_label(unit: str) -> str:
-    return "ft" if unit == "miles" else "m"
-
-
 def _qualify_reason(total: int, qualifying: int) -> UnavailableReason:
     if total == 0:
         return UnavailableReason.NO_ACTIVITIES
@@ -68,109 +52,7 @@ def _qualify_reason(total: int, qualifying: int) -> UnavailableReason:
     return UnavailableReason.INSUFFICIENT_QUALIFYING_COUNT
 
 
-# ── Weekly distance (ported from charts_data.compute_weekly_mileage) ───────────
-
-
-def compute_weekly_distance(
-    activities: list[CardioAnalyticsActivity], unit: str, today: date
-) -> WeeklyBarDataset:
-    weekly: dict[date, float] = defaultdict(float)
-    for a in activities:
-        weekly[monday_of(a.date)] += to_distance_unit(a.distance_m, unit)
-
-    base = dict(
-        id="weekly_distance",
-        metric_key="weekly_distance",
-        title="Weekly Distance",
-        unit=_unit_label(unit),
-    )
-    if not weekly:
-        return WeeklyBarDataset(
-            **base,
-            available=False,
-            unavailable_reason=UnavailableReason.NO_ACTIVITIES,
-            qualifying_count=0,
-            total_count=0,
-            data=[],
-        )
-
-    current_week = monday_of(today)
-    weeks = week_range(min(weekly), current_week)
-    rolling = trailing_weekly_rolling_avg(weeks, weekly, WEEKLY_ROLLING_WINDOW)
-    data = [
-        WeeklyBarPoint(
-            week=w.isoformat(),
-            value=round(weekly.get(w, 0.0), 2),
-            rolling_avg=round(rolling[w], 2),
-            is_current=(w == current_week),
-        )
-        for w in weeks
-    ]
-    return WeeklyBarDataset(
-        **base,
-        available=True,
-        qualifying_count=len(activities),
-        total_count=len(activities),
-        data=data,
-    )
-
-
-def compute_weekly_distance_by_sport(
-    activities: list[CardioAnalyticsActivity], unit: str, today: date
-) -> StackedBarDataset:
-    """Weekly distance stacked by Run / Ride (hybrid mode). Same metric_key as the combined chart."""
-    weekly_run: dict[date, float] = defaultdict(float)
-    weekly_ride: dict[date, float] = defaultdict(float)
-    weeks_seen: set[date] = set()
-    for a in activities:
-        week = monday_of(a.date)
-        if a.sport_type in RUN_TYPES:
-            weekly_run[week] += to_distance_unit(a.distance_m, unit)
-            weeks_seen.add(week)
-        elif a.sport_type in CYCLE_TYPES:
-            weekly_ride[week] += to_distance_unit(a.distance_m, unit)
-            weeks_seen.add(week)
-
-    base = dict(
-        id="weekly_distance",
-        metric_key="weekly_distance",
-        title="Weekly Distance",
-        unit=_unit_label(unit),
-        categories=["Run", "Ride"],
-    )
-    if not weeks_seen:
-        return StackedBarDataset(
-            **base,
-            available=False,
-            unavailable_reason=UnavailableReason.NO_ACTIVITIES,
-            qualifying_count=0,
-            total_count=0,
-            data=[],
-        )
-
-    current_week = monday_of(today)
-    weeks = week_range(min(weeks_seen), current_week)
-    data = [
-        StackedBarPoint(
-            week=w.isoformat(),
-            is_current=(w == current_week),
-            values={
-                "Run": round(weekly_run.get(w, 0.0), 2),
-                "Ride": round(weekly_ride.get(w, 0.0), 2),
-            },
-        )
-        for w in weeks
-    ]
-    return StackedBarDataset(
-        **base,
-        available=True,
-        qualifying_count=len(activities),
-        total_count=len(activities),
-        data=data,
-    )
-
-
-# ── ATL / CTL (ported from charts_data.compute_atl_ctl, unchanged math) ────────
+# ── ATL / CTL ──────────────────────────────────────────────────────────────────
 
 
 def compute_atl_ctl(
@@ -178,7 +60,7 @@ def compute_atl_ctl(
 ) -> AtlCtlDataset:
     """Fatigue (ATL, 7 d) and fitness (CTL, 42 d) from daily moving time in hours.
 
-    `unit` is the display distance unit shared by every chart spec; load does not use it.
+    `unit` is kept for signature compatibility; load is always in hours/day.
     """
     base = dict(
         id="atl_ctl",
@@ -224,18 +106,13 @@ def compute_atl_ctl(
     )
 
 
-# ── Aerobic efficiency (ported, formula UNCHANGED — verified correctly oriented) ─
+# ── Aerobic efficiency (used by insights.build_digest) ─────────────────────────
 
 
 def compute_aerobic_efficiency(
     activities: list[CardioAnalyticsActivity], unit: str, today: date
 ) -> ScatterTrendDataset:
-    """Speed per heartbeat over steady-HR activities, where pace can track fitness at all.
-
-    Rides and hilly courses never qualify (decoupling.efficiency_validity): grade, wind and
-    drafting set a ride's speed, and terrain sets a hilly run's pace, so a fitter athlete on
-    steeper routes reads as declining. Cycling mode does not offer this chart at all.
-    """
+    """Speed per heartbeat over steady-HR non-hilly runs."""
     ul = _unit_label(unit)
     qualifying = []
     for a in activities:
@@ -327,7 +204,7 @@ def compute_aerobic_efficiency(
     )
 
 
-# ── HR zone distribution trend (new) ────────────────────────────────────────────
+# ── HR zone distribution trend (used by insights.build_digest) ─────────────────
 
 
 def compute_hr_zone_trend(
@@ -390,7 +267,7 @@ def compute_hr_zone_trend(
     )
 
 
-# ── Per-activity trend metrics (new): decoupling, cadence, pace fade ───────────
+# ── Per-activity trend metrics (used by insights.build_digest) ─────────────────
 
 
 def _per_activity_trend(
@@ -449,19 +326,6 @@ def compute_cardiac_decoupling_trend(
     )
 
 
-def compute_cadence_trend(
-    activities: list[CardioAnalyticsActivity], unit: str, today: date
-) -> TimeSeriesDataset:
-    return _per_activity_trend(
-        activities,
-        today,
-        metric_key="cadence_trend",
-        title="Cadence Trend",
-        unit="spm",
-        extract=lambda a: a.avg_cadence if a.avg_cadence and a.avg_cadence > 0 else None,
-    )
-
-
 def compute_pace_fade_trend(
     activities: list[CardioAnalyticsActivity], unit: str, today: date
 ) -> TimeSeriesDataset:
@@ -476,167 +340,4 @@ def compute_pace_fade_trend(
             if a.pace_fade_s_per_km is not None
             else None
         ),
-    )
-
-
-# ── Weekly elevation (new, cycling-only) ────────────────────────────────────────
-
-
-def compute_weekly_elevation(
-    activities: list[CardioAnalyticsActivity], unit: str, today: date
-) -> WeeklyBarDataset:
-    weekly: dict[date, float] = defaultdict(float)
-    for a in activities:
-        weekly[monday_of(a.date)] += to_elevation_unit(a.elevation_gain_m, unit)
-
-    base = dict(
-        id="weekly_elevation",
-        metric_key="weekly_elevation",
-        title="Weekly Climbing",
-        unit=_elevation_unit_label(unit),
-    )
-    if not weekly:
-        return WeeklyBarDataset(
-            **base,
-            available=False,
-            unavailable_reason=UnavailableReason.NO_ACTIVITIES,
-            qualifying_count=0,
-            total_count=0,
-            data=[],
-        )
-
-    current_week = monday_of(today)
-    weeks = week_range(min(weekly), current_week)
-    rolling = trailing_weekly_rolling_avg(weeks, weekly, WEEKLY_ROLLING_WINDOW)
-    data = [
-        WeeklyBarPoint(
-            week=w.isoformat(),
-            value=round(weekly.get(w, 0.0), 1),
-            rolling_avg=round(rolling[w], 1),
-            is_current=(w == current_week),
-        )
-        for w in weeks
-    ]
-    return WeeklyBarDataset(
-        **base,
-        available=True,
-        qualifying_count=len(activities),
-        total_count=len(activities),
-        data=data,
-    )
-
-
-# ── Weekly climbing ratio (new): elevation gain per unit distance ──────────────
-
-
-def compute_weekly_climbing_ratio(
-    activities: list[CardioAnalyticsActivity], unit: str, today: date
-) -> WeeklyBarDataset:
-    weekly_elev: dict[date, float] = defaultdict(float)
-    weekly_dist: dict[date, float] = defaultdict(float)
-    for a in activities:
-        week = monday_of(a.date)
-        weekly_elev[week] += to_elevation_unit(a.elevation_gain_m, unit)
-        weekly_dist[week] += to_distance_unit(a.distance_m, unit)
-
-    base = dict(
-        id="climbing_ratio",
-        metric_key="climbing_ratio",
-        title="Climbing Ratio",
-        unit=f"{_elevation_unit_label(unit)}/{_unit_label(unit)}",
-    )
-    if not weekly_dist:
-        return WeeklyBarDataset(
-            **base,
-            available=False,
-            unavailable_reason=UnavailableReason.NO_ACTIVITIES,
-            qualifying_count=0,
-            total_count=0,
-            data=[],
-        )
-
-    current_week = monday_of(today)
-    weeks = week_range(min(weekly_dist), current_week)
-    weekly_ratio = {
-        w: (weekly_elev.get(w, 0.0) / weekly_dist[w]) if weekly_dist.get(w, 0.0) > 0 else 0.0
-        for w in weeks
-    }
-    rolling = trailing_weekly_ratio_rolling_avg(
-        weeks, weekly_elev, weekly_dist, WEEKLY_ROLLING_WINDOW
-    )
-    data = [
-        WeeklyBarPoint(
-            week=w.isoformat(),
-            value=round(weekly_ratio[w], 1),
-            rolling_avg=round(rolling[w], 1),
-            is_current=(w == current_week),
-        )
-        for w in weeks
-    ]
-    return WeeklyBarDataset(
-        **base,
-        available=True,
-        qualifying_count=len(activities),
-        total_count=len(activities),
-        data=data,
-    )
-
-
-# ── Training time allocation (new, hybrid-only; self-partitions run/ride) ──────
-
-
-def compute_training_time_allocation(
-    activities: list[CardioAnalyticsActivity], unit: str, today: date
-) -> StackedBarDataset:
-    weekly_run: dict[date, float] = defaultdict(float)
-    weekly_ride: dict[date, float] = defaultdict(float)
-    weeks_seen: set[date] = set()
-
-    for a in activities:
-        week = monday_of(a.date)
-        hours = to_hours(a.moving_time_s)
-        if a.sport_type in RUN_TYPES:
-            weekly_run[week] += hours
-            weeks_seen.add(week)
-        elif a.sport_type in CYCLE_TYPES:
-            weekly_ride[week] += hours
-            weeks_seen.add(week)
-
-    base = dict(
-        id="training_time_allocation",
-        metric_key="training_time_allocation",
-        title="Training Time Allocation",
-        unit="hours",
-    )
-    if not weeks_seen:
-        return StackedBarDataset(
-            **base,
-            available=False,
-            unavailable_reason=UnavailableReason.NO_ACTIVITIES,
-            qualifying_count=0,
-            total_count=0,
-            data=[],
-            categories=["Run", "Ride"],
-        )
-
-    current_week = monday_of(today)
-    weeks = week_range(min(weeks_seen), current_week)
-    data = [
-        StackedBarPoint(
-            week=w.isoformat(),
-            is_current=(w == current_week),
-            values={
-                "Run": round(weekly_run.get(w, 0.0), 2),
-                "Ride": round(weekly_ride.get(w, 0.0), 2),
-            },
-        )
-        for w in weeks
-    ]
-    return StackedBarDataset(
-        **base,
-        available=True,
-        qualifying_count=len(activities),
-        total_count=len(activities),
-        data=data,
-        categories=["Run", "Ride"],
     )

@@ -803,7 +803,7 @@ export default function Activities({ mode, theme, lastSyncAt, onSynced, routePar
 
               {recordsByActivity.has(selectedActivity.id) && (
                 <a
-                  href={hrefFor("analytics", "progress")}
+                  href={hrefFor("analytics")}
                   className="block rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-sm text-yellow-200 hover:border-yellow-500/60"
                 >
                   <span className="font-medium">Personal record: </span>

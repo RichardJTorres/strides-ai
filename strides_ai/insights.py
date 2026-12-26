@@ -1,17 +1,12 @@
-"""Charts insights: a deterministic training digest plus the prompt/parser for the LLM readout.
+"""Deterministic training digest and rule-based flags used by the coach prompt.
 
-All numbers come from `build_digest` (pure, deterministic, `today` explicit). The LLM only
-interprets the digest and cites metric ids; the UI renders figures from the digest, so the model
-cannot invent or misquote data.
+All numbers come from `build_digest` (pure, deterministic, `today` explicit).
 
 Windows (complete Monday-Sunday weeks, the in-progress week excluded from trend math):
   recent   = the 4 full weeks before the current week
   baseline = the 8 full weeks before that
 """
 
-import hashlib
-import json
-from collections import defaultdict
 from datetime import date, timedelta
 from typing import Callable, Optional
 
@@ -21,7 +16,6 @@ from .analytics.adapters import to_cardio_analytics
 from .analytics.aggregation import monday_of
 from .analytics.models import CardioAnalyticsActivity
 from .compliance import compliance_for_range, summarize_compliance
-from .route_analysis import _strip_json_fences
 from .training_state import (
     ACWR_HIGH,
     ACWR_LOW,
@@ -33,12 +27,9 @@ from .training_state import (
     week_series,
 )
 from .units import (
-    DEFAULT_UNIT_SYSTEM,
     Quantity,
     UnitSystem,
     convert,
-    describe_for_prompt,
-    format_value,
     unit_label,
 )
 
@@ -50,19 +41,6 @@ FLAT_PCT = 3.0  # |delta| below this is "flat"
 FLAT_PP = 1.0  # same, for percentage-point metrics
 COMPLIANCE_LOOKBACK_DAYS = 14
 UPCOMING_DAYS = 14
-
-STATUSES = (
-    "building",
-    "maintaining",
-    "peaking",
-    "overreaching",
-    "recovering",
-    "detraining",
-    "insufficient_data",
-)
-TONES = ("positive", "neutral", "warning")
-MAX_FINDINGS = 4
-MAX_RECOMMENDATIONS = 3
 
 
 # ── Digest ──────────────────────────────────────────────────────────────────────
@@ -668,230 +646,3 @@ def _flags(digest: dict) -> list[dict]:
             [],
         )
     return flags
-
-
-# Bump when the digest's rules or units change (v2: moving-time load and ramp, decoupling gate),
-# so a cached readout written under the old rules is neither shown nor handed to the coach.
-DIGEST_VERSION = 5  # aerobic efficiency on non-hilly runs only; none for rides
-
-
-def digest_fingerprint(
-    rows: list[dict],
-    mode: str,
-    units: UnitSystem,
-    today: date,
-    plan_rows: Optional[list[dict]] = None,
-    prefs: Optional[dict] = None,
-    compliance_rows: Optional[list[dict]] = None,
-) -> str:
-    """Changes when activities are added, the athlete's units change, the day rolls over, or
-    the calendar (planned workouts, races, blocked days) is edited. `compliance_rows` (all
-    activities) are counted too, since another sport's activity can change plan adherence."""
-    ids = [r.get("id") or 0 for r in rows]
-    dates = [r.get("date") or "" for r in rows]
-    iso = today.isocalendar()
-    payload = [
-        DIGEST_VERSION,
-        mode,
-        UnitSystem.parse(units).value,
-        len(rows),
-        max(ids, default=0),
-        max(dates, default=""),
-        iso[0],
-        iso[1],
-        # Reports carry day-specific calendar advice (upcoming sessions, countdowns).
-        today.isoformat(),
-        sorted(
-            (
-                [
-                    p.get("id"),
-                    p.get("date"),
-                    p.get("workout_type"),
-                    p.get("distance_km"),
-                    p.get("intensity"),
-                    p.get("title"),
-                    p.get("goal_time_s"),
-                    p.get("priority"),
-                    p.get("sport"),
-                ]
-                for p in (plan_rows or [])
-            ),
-            key=str,
-        ),
-        sorted(
-            (
-                [
-                    r.get("date"),
-                    r.get("name"),
-                    r.get("target_time"),
-                    r.get("priority"),
-                    r.get("sport"),
-                ]
-                for r in (prefs or {}).get("races", [])
-            ),
-            key=str,
-        ),
-        sorted((prefs or {}).get("blocked_days", [])),
-        len(rows if compliance_rows is None else compliance_rows),
-    ]
-    return hashlib.sha1(json.dumps(payload).encode()).hexdigest()[:16]
-
-
-# ── Prompt / parser ─────────────────────────────────────────────────────────────
-
-INSIGHTS_SYSTEM_PROMPT = """\
-You are a training-data analyst producing a dashboard readout for an endurance athlete.
-This is a report, not a conversation: no greetings, no questions, no filler.
-
-You are given a digest of computed metrics: the last 4 full weeks ("recent") against the prior
-8 full weeks ("baseline"), each with an id in square brackets, plus rule-based flags and context.
-Interpret the digest. Do NOT recompute or restate numbers that are not in it, and never invent data.
-If a metric is absent, it is unavailable: say nothing about it.
-
-Respond with ONLY a valid JSON object — no prose, no markdown fences. Exactly these keys:
-  "status"          — one of "building", "maintaining", "peaking", "overreaching", "recovering",
-                      "detraining", "insufficient_data"
-  "headline"        — one sentence (max 140 chars) summarizing current training state
-  "findings"        — up to 4 objects: {"title": short label (max 6 words),
-                      "detail": 1-2 sentences quoting the specific numbers that support it,
-                      "tone": "positive" | "neutral" | "warning",
-                      "metric_ids": [ids from the digest this finding rests on]}
-                      Prioritize the most notable or surprising datapoints; skip the obvious.
-  "recommendations" — up to 3 objects: {"action": concrete imperative with a number or session
-                      type where possible, "why": max 15 words, "metric_ids": [..]}
-                      Add "date" (YYYY-MM-DD) when the action targets a specific day.
-                      Tie advice to the next race or planned-workout adherence when present.
-
-Ramp flags are advisory screening against recent normal weeks (off weeks such as travel are set
-aside); the fatigue/fitness ratio is context, not a risk score. Moving time measures volume, not
-intensity or mechanical stress. Numeric decoupling
-only passes exclusion filters; confirm a steady aerobic effort before inferring aerobic fitness.
-
-The digest's "Already on the calendar" section lists sessions, blocked-out days and race dates.
-Work with it, never against it: never recommend training on a blocked-out day or a race day;
-if a planned deload, taper or rest day already delivers the advice, say it is already planned
-instead of repeating it; phrase advice relative to the planned sessions ("keep Thursday's
-tempo, make Saturday's long run easy") rather than adding new sessions.\
-"""
-
-
-def build_insights_prompt(digest: dict, units: UnitSystem = DEFAULT_UNIT_SYSTEM) -> str:
-    w = digest["windows"]
-    lines = [
-        f"## Digest ({digest['mode']} mode, as of {digest['as_of']})",
-        f"recent = {w['recent'][0]} to {w['recent'][1]}; baseline = {w['baseline'][0]} to {w['baseline'][1]}",
-        "",
-        "## Metrics",
-    ]
-    for m in digest["metrics"]:
-        extra = ""
-        if m["baseline_formatted"] is not None:
-            extra = f" (baseline {m['baseline_formatted']}"
-            if m["delta_pct"] is not None:
-                extra += f", {m['delta_pct']:+.0f}%"
-            elif m["delta"] is not None:
-                extra += f", {m['delta']:+.1f} pts"
-            extra += ")"
-        if m.get("off_reason"):
-            extra += f" [off week: {m['off_reason']}]"
-        lines.append(f"[{m['id']}] {m['label']}: {m['formatted']}{extra}")
-    if digest["flags"]:
-        lines += ["", "## Flags"]
-        lines += [f"- ({f['severity']}) {f['text']}" for f in digest["flags"]]
-    ctx = digest["context"]
-    ctx_lines = []
-    if ctx["next_race"]:
-        r = ctx["next_race"]
-        ctx_lines.append(f"Next race: {r['name']} on {r['date']} ({r['days_out']} days out)")
-    if ctx["compliance"]:
-        c = ctx["compliance"]
-        ctx_lines.append(
-            f"Plan adherence, last {c['window_days']} days: {c['completed']} completed, "
-            f"{c['modified']} short of plan, {c['missed']} missed of {c['scored']} scored"
-        )
-    if ctx_lines:
-        lines += ["", "## Context", *ctx_lines]
-    up = ctx.get("upcoming")
-    if up:
-        lines += ["", f"## Already on the calendar (next {UPCOMING_DAYS} days)"]
-        if up["sessions"]:
-            lines += [
-                f"- {x['date']}: {x['workout_type']}"
-                + (f", {x['distance']}" if x["distance"] else "")
-                + (f", {x['intensity']}" if x["intensity"] else "")
-                for x in up["sessions"]
-            ]
-        else:
-            lines.append("- No planned workouts.")
-        if up["blocked_days"]:
-            lines.append("Blocked-out days: " + ", ".join(up["blocked_days"]))
-        if up["race_dates"]:
-            lines.append("Race dates: " + ", ".join(up["race_dates"]))
-        for w in up["weeks"]:
-            if w["off_reason"] == "unplanned":
-                continue
-            ramp = "" if w["ramp_pct"] is None else f" ({w['ramp_pct']:+.0f}% vs {REFERENCE_BASIS})"
-            lines.append(f"Week of {w['week_start']}: {w['volume']:.1f} h planned{ramp}")
-        lines += [f"- Plan issue: {c['detail']}" for c in up["conflicts"]]
-    if digest["missing"]:
-        lines += ["", "Unavailable (not enough data): " + ", ".join(digest["missing"])]
-    lines += ["", f"## Units\nWrite all measurements in {describe_for_prompt(units)}."]
-    return "\n".join(lines)
-
-
-def _clean_date(value) -> Optional[str]:
-    try:
-        return date.fromisoformat(value).isoformat() if isinstance(value, str) else None
-    except ValueError:
-        return None
-
-
-def _clean_ids(ids, valid: set[str]) -> list[str]:
-    if not isinstance(ids, list):
-        return []
-    return [i for i in ids if isinstance(i, str) and i in valid]
-
-
-def parse_insights_response(text: str, digest: dict) -> dict:
-    """Raises json.JSONDecodeError on non-JSON; otherwise normalizes to the documented shape."""
-    parsed = json.loads(_strip_json_fences(text))
-    if not isinstance(parsed, dict):
-        raise json.JSONDecodeError("expected a JSON object", text, 0)
-    valid = {m["id"] for m in digest["metrics"]}
-    up = (digest.get("context") or {}).get("upcoming") or {}
-    forbidden = set(up.get("blocked_days", [])) | set(up.get("race_dates", []))
-    status = parsed.get("status")
-    findings = []
-    for f in (parsed.get("findings") or [])[:MAX_FINDINGS]:
-        if not isinstance(f, dict) or not f.get("title"):
-            continue
-        tone = f.get("tone")
-        findings.append(
-            {
-                "title": str(f["title"]),
-                "detail": str(f.get("detail") or ""),
-                "tone": tone if tone in TONES else "neutral",
-                "metric_ids": _clean_ids(f.get("metric_ids"), valid),
-            }
-        )
-    recs = []
-    for r in (parsed.get("recommendations") or [])[:MAX_RECOMMENDATIONS]:
-        if not isinstance(r, dict) or not r.get("action"):
-            continue
-        rec_date = _clean_date(r.get("date"))
-        if rec_date and rec_date in forbidden:
-            continue  # the model ignored the calendar; drop rather than show a conflict
-        recs.append(
-            {
-                "action": str(r["action"]),
-                "why": str(r.get("why") or ""),
-                "metric_ids": _clean_ids(r.get("metric_ids"), valid),
-                "date": rec_date,
-            }
-        )
-    return {
-        "status": status if status in STATUSES else "insufficient_data",
-        "headline": str(parsed.get("headline") or "")[:200],
-        "findings": findings,
-        "recommendations": recs,
-    }

@@ -26,6 +26,7 @@ from .progress import (
     PROGRESSION_SPORTS,
     monthly_progression,
 )
+from .recording_quality import gate_duration
 from .route_match import overlap, start_lat, track_of
 from .units import Quantity, UnitSystem, convert, format_value, to_si, unit_label
 
@@ -333,6 +334,7 @@ def _is_virtual(row: dict) -> bool:
 
 
 def search_activities(rows: list[dict], args: dict, units: UnitSystem) -> str:
+    rows = [gate_duration(r) for r in rows]
     similar = args.get("similar_to") not in (None, "")
     sport = "any" if similar else _sport_arg(args)  # with similar_to, the target sets the sport
     start, end = _day_arg(args, "date_from"), _day_arg(args, "date_to")
@@ -485,7 +487,7 @@ def weekly_totals(rows: list[dict], args: dict, units: UnitSystem, today: date) 
     for r in rows:
         day = parse_day(r.get("date"))
         if day is not None and day <= today and _in_sport(r, sport):
-            buckets[monday_of(day)].append(r)
+            buckets[monday_of(day)].append(gate_duration(r))
     dist_u = unit_label(Quantity.DISTANCE, units)
     elev_u = unit_label(Quantity.ELEVATION, units)
     lines = [

@@ -30,6 +30,7 @@ from pydantic import BaseModel
 from .activity_types import CYCLE_TYPES, RUN_TYPES
 from .analytics.aggregation import monday_of
 from .compliance import ComplianceStatus, DayCompliance, compliance_for_range
+from .recording_quality import gate_duration
 from .streams import BEST_EFFORT_DISTANCES
 from .units import Quantity, UnitSystem, format_value
 
@@ -379,7 +380,7 @@ def monthly_progression(rows: list[dict], sport: str, months: int, today: date) 
         if when is None or when > today:
             omitted += 1
             continue
-        by_month[_month_key(when)].append((when, row))
+        by_month[_month_key(when)].append((when, gate_duration(row)))
 
     first = min((d for acts in by_month.values() for d, _ in acts), default=None)
     out: list[MonthRow] = []

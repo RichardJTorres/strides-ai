@@ -1,16 +1,10 @@
-"""Tests for strides_ai.insights — digest math, flags, fingerprint, prompt and parser."""
+"""Tests for strides_ai.insights — deterministic digest math and rule-based flags."""
 
-import json
 from datetime import date, timedelta
 
 import pytest
 
-from strides_ai.insights import (
-    build_digest,
-    build_insights_prompt,
-    digest_fingerprint,
-    parse_insights_response,
-)
+from strides_ai.insights import build_digest
 from strides_ai.units import UnitSystem
 
 TODAY = date(2026, 6, 3)  # Wednesday; current week starts 2026-06-01
@@ -164,65 +158,9 @@ def test_compliance_is_scored_against_every_sport_not_just_the_mode():
     scored = build_digest(*args, plan_rows=plan, compliance_rows=runs + [ride])
     assert scored["context"]["compliance"]["completed"] == 1
     assert scored["context"]["compliance"]["missed"] == 0
-    # ...and the cached readout goes stale when another sport's activity arrives.
-    assert digest_fingerprint(*args, compliance_rows=runs) != digest_fingerprint(
-        *args, compliance_rows=runs + [ride]
-    )
 
 
-def test_fingerprint_changes_on_new_activity_units_and_week():
-    rows = steady_rows()
-    base = digest_fingerprint(rows, "running", UnitSystem.METRIC, TODAY)
-    assert base == digest_fingerprint(rows, "running", UnitSystem.METRIC, TODAY)
-    more = rows + [run_row(9999, date(2026, 6, 2))]
-    assert digest_fingerprint(more, "running", UnitSystem.METRIC, TODAY) != base
-    assert digest_fingerprint(rows, "running", UnitSystem.IMPERIAL, TODAY) != base
-    assert digest_fingerprint(rows, "running", UnitSystem.METRIC, date(2026, 6, 10)) != base
-
-
-def test_prompt_contains_ids_and_units_block():
-    digest = build_digest(steady_rows(), "running", UnitSystem.IMPERIAL, TODAY)
-    prompt = build_insights_prompt(digest, UnitSystem.IMPERIAL)
-    assert "[volume.distance]" in prompt
-    assert "## Units" in prompt and "miles" in prompt
-
-
-def test_parser_normalizes_and_filters():
-    digest = build_digest(steady_rows(), "running", UnitSystem.METRIC, TODAY)
-    payload = {
-        "status": "bogus",
-        "headline": "h",
-        "findings": [
-            {"title": f"t{i}", "tone": "weird", "metric_ids": ["volume.distance", "nope"]}
-            for i in range(6)
-        ],
-        "recommendations": [{"action": "a"}] * 5 + [{"why": "no action"}],
-    }
-    out = parse_insights_response("```json\n" + json.dumps(payload) + "\n```", digest)
-    assert out["status"] == "insufficient_data"
-    assert len(out["findings"]) == 4 and out["findings"][0]["tone"] == "neutral"
-    assert out["findings"][0]["metric_ids"] == ["volume.distance"]
-    assert len(out["recommendations"]) == 3
-
-
-def test_parser_rejects_non_json():
-    digest = build_digest(steady_rows(), "running", UnitSystem.METRIC, TODAY)
-    with pytest.raises(json.JSONDecodeError):
-        parse_insights_response("not json", digest)
-
-
-def test_fingerprint_changes_on_calendar_edits():
-    rows = steady_rows()
-    plan = [{"date": "2026-06-05", "workout_type": "Easy Run", "distance_km": 8.0}]
-    base = digest_fingerprint(rows, "running", UnitSystem.METRIC, TODAY, plan, {})
-    assert base == digest_fingerprint(rows, "running", UnitSystem.METRIC, TODAY, plan, {})
-    edited = [{**plan[0], "distance_km": 12.0}]
-    assert digest_fingerprint(rows, "running", UnitSystem.METRIC, TODAY, edited, {}) != base
-    for prefs in ({"blocked_days": ["2026-06-06"]}, {"races": [{"date": "2026-07-01"}]}):
-        assert digest_fingerprint(rows, "running", UnitSystem.METRIC, TODAY, plan, prefs) != base
-
-
-def test_upcoming_context_flags_and_recommendation_filter():
+def test_upcoming_context_flags():
     from strides_ai.training_state import build_training_state
 
     rows = steady_rows()
@@ -235,31 +173,6 @@ def test_upcoming_context_flags_and_recommendation_filter():
         rows, "running", UnitSystem.METRIC, TODAY, plan, prefs["races"], state=state
     )
     assert "plan_conflict" in {f["id"] for f in digest["flags"]}
-    assert "Already on the calendar" in build_insights_prompt(digest)
-
-    text = json.dumps(
-        {
-            "status": "building",
-            "headline": "h",
-            "recommendations": [
-                {"action": "Run easy on the blocked day", "date": "2026-06-05"},
-                {"action": "Run easy Saturday", "date": "2026-06-06"},
-                {"action": "Hydrate", "date": "not-a-date"},
-            ],
-        }
-    )
-    recs = parse_insights_response(text, digest)["recommendations"]
-    assert [r["action"] for r in recs] == ["Run easy Saturday", "Hydrate"]
-    assert recs[1]["date"] is None
-
-
-def test_changing_the_digest_rules_invalidates_cached_readouts(monkeypatch):
-    from strides_ai import insights
-
-    rows = steady_rows()
-    before = insights.digest_fingerprint(rows, "running", UnitSystem.METRIC, TODAY)
-    monkeypatch.setattr(insights, "DIGEST_VERSION", insights.DIGEST_VERSION + 1)
-    assert insights.digest_fingerprint(rows, "running", UnitSystem.METRIC, TODAY) != before
 
 
 def test_rides_get_no_aerobic_efficiency_metric_and_it_is_not_called_missing():

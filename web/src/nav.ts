@@ -1,7 +1,7 @@
 // Hash routing with one optional parameter: `#<tab>[/<param>]`.
 //   #activities/123        an activity's detail panel
 //   #calendar/2026-11-10   a calendar day
-//   #analytics/progress    an Analytics tab
+//   #analytics             the Analytics page (legacy #analytics/<section> canonicalizes here)
 // The URL is the selection state, so links are shareable and Back closes a panel.
 
 export const TABS = [

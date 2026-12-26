@@ -45,7 +45,7 @@ export default function NewRecordBanner({ mode }: { mode: string }) {
         <span className="font-medium">New personal record{fresh.length === 1 ? "" : "s"}: </span>
         {fresh.map((r) => `${r.label} ${r.formatted}`).join(" · ")}
       </span>
-      <a href={hrefFor("analytics", "progress")} className="shrink-0 underline hover:text-white">
+      <a href={hrefFor("analytics")} className="shrink-0 underline hover:text-white">
         See records
       </a>
       <button onClick={dismiss} className="shrink-0 text-yellow-200/70 hover:text-white">

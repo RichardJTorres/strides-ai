@@ -1,9 +1,11 @@
-"""Source-independent analytics for the Charts page.
+"""Pure, deterministic analytics modules for Strides AI.
 
-Layering (each module only talks to the one below it):
-  composition.py  -- mode -> explicit ordered chart set
-  cardio.py       -- pure metric functions (no DB, no provider parsing, no UI)
-  aggregation.py  -- shared mechanics: weekly buckets, rolling windows, unit conversion
-  adapters.py     -- DB rows -> CardioAnalyticsActivity (the only DB-row-shape-aware code)
-  models.py       -- CardioAnalyticsActivity, ChartDataset variants, UnavailableReason
+- coverage.py    -- data freshness (`covered_through`) and excluded bad recordings
+- history.py     -- weekly hours (stacked by intensity) & climbing vs last year and 42d avg
+- race_build.py  -- race demand vs build peaks, and weekly hours vs a past race build
+- cardio.py      -- ATL/CTL and digest trend helpers used by training_state, history, coach
+- intensity.py   -- weekly actual intensity/stress used by training_state
+- aggregation.py -- shared date bucketing and rolling-window helpers
+- adapters.py    -- DB rows -> CardioAnalyticsActivity (applies decoupling + duration gates)
+- models.py      -- shared dataclasses and Pydantic dataset models
 """

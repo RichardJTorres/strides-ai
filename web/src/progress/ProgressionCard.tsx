@@ -9,7 +9,7 @@ import Button from "../ui/Button";
 import { formatDate } from "../ui/format";
 import { useApi } from "../ui/api";
 import { ErrorState, LoadingState } from "../ui/states";
-import { useTheme } from "../ui/theme";
+import Toggle from "../ui/Toggle";
 import { chartRows, coachDraft, type PeakMetric, type Progression, type ProgressionChartRow } from "./progression";
 
 const BAR = "#22d3ee"; // the app's default bar colour (WeeklyBarCard)
@@ -23,39 +23,6 @@ const PEAKS: { id: PeakMetric; label: string; qty: Quantity }[] = [
   { id: "longest", label: "Longest", qty: "distance" },
   { id: "most_climb", label: "Most climbing", qty: "elevation" },
 ];
-
-function Toggle<T extends string | number>({
-  options,
-  value,
-  onChange,
-  label,
-}: {
-  options: { id: T; label: string }[];
-  value: T;
-  onChange: (v: T) => void;
-  label: string;
-}) {
-  const theme = useTheme();
-  return (
-    <div role="group" aria-label={label} className="flex gap-1">
-      {options.map((o) => (
-        <button
-          key={String(o.id)}
-          type="button"
-          aria-pressed={value === o.id}
-          onClick={() => onChange(o.id)}
-          className={`px-2.5 py-0.5 text-xs rounded-md border transition-colors ${
-            value === o.id
-              ? `${theme.accentBg} ${theme.accentClass} ${theme.accentBorder} font-medium`
-              : "text-gray-400 border-gray-700 hover:bg-gray-800 hover:text-gray-200"
-          }`}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 interface TipProps {
   active?: boolean;
@@ -133,13 +100,19 @@ function MonthBars({
  * the coach's get_progression tool reads (GET /api/progress/months), so what the athlete points
  * at is what the coach sees. Two charts on one month axis instead of one chart with two scales.
  */
-export default function ProgressionCard({ sports }: { sports: ("run" | "ride")[] }) {
+export default function ProgressionCard({
+  sports,
+  refreshKey = 0,
+}: {
+  sports: ("run" | "ride")[];
+  refreshKey?: number;
+}) {
   const { system } = useUnits();
   const [sport, setSport] = useState<"run" | "ride">(sports[0] ?? "ride");
   const [months, setMonths] = useState(24);
   const [metric, setMetric] = useState<PeakMetric>("longest");
   const { data: fresh, loading, error, reload } = useApi<Progression>(
-    `/api/progress/months?sport=${sport}&months=${months}`,
+    `/api/progress/months?sport=${sport}&months=${months}&_r=${refreshKey}`,
   );
   // Keep the last charts on screen while another sport or span loads, so the card does not
   // collapse to a spinner and jump the page.

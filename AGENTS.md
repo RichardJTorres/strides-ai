@@ -27,7 +27,7 @@ Repository rules for AI coding agents working in Strides AI. For deep subsystem 
 | Navigation, tabs, default route, UI pages or controls (`web/src/App.tsx`, `web/src/nav.ts`, `web/src/pages/**`) | `docs/tutorial.md`, `docs/getting-started.md` (if onboarding/settings), `README.md` (Features / Project layout), `CLAUDE.md` (Frontend) |
 | Calendar entry kinds, workout types, guardrails (`strides_ai/kinds.py`, `training_state.py`, `compliance.py`) | `CLAUDE.md`, `docs/tutorial.md`, `README.md` |
 | API routes, SSE sentinels, LLM tools, chat limits (`api/routers/**`, `lookup_tools.py`, `backends/**`, `budget.py`) | `CLAUDE.md`, `README.md` (if `CHAT_LIMITS` or user-facing behavior changed), `.env.example` |
-| Analysis metrics, gating, insights, progress (`analysis.py`, `decoupling.py`, `insights.py`, `progress.py`) | `CLAUDE.md`, `docs/getting-started.md`, `docs/tutorial.md` |
+| Analysis metrics, gating, analytics, progress (`analysis.py`, `decoupling.py`, `recording_quality.py`, `analytics/**`, `insights.py`, `progress.py`) | `CLAUDE.md`, `docs/getting-started.md`, `docs/tutorial.md` |
 | Docker, compose, VM deploy scripts (`Dockerfile`, `docker-compose.yml`, `deploy/**`) | `docs/deploy-gcp.md`, `README.md` (Docker), `CLAUDE.md` (Docker) |
 
 ### Automated checks
